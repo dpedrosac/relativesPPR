@@ -52,3 +52,12 @@ rsconnect/
 /deprecated/
 /Data/
 /Output/
+
+# Never commit study data, wherever it is stored
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.sav
+*.rds
+*.RData
