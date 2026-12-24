@@ -94,7 +94,8 @@ zbi_dat <- zbi_raw |>
   mutate(
     zbi_miss_n = rowSums(is.na(across(all_of(zbi_items))))
   ) |>
-  arrange(patient, authored) |>
+  get_when() |>
+  arrange(patient, when_dt) |>
   group_by(patient) |>
   mutate(
     visit_n = row_number()
@@ -145,6 +146,7 @@ who5_map <- c(
   "etwas mehr als die hälfte der zeit" = 3,
   "etwas weniger als die hälfte der zeit" = 2,
   "ab und zu" = 1,
+  "zu keinem zeitpunkt" = 0,
   "nie" = 0
 )
 

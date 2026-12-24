@@ -141,9 +141,19 @@ parse_any_datetime <- function(x, tz = "UTC") {
 # 4) Create "when_dt" column (POSIXct) from multiple candidates
 # =========================================================
 #
+# Uses the completion date ("Ausgefüllt am / Poststempeldatum") if available.
+# `authored` is only the date of data entry, which can be months later.
 # Falls back to row-number ordering per patient if no date found.
 
 get_when <- function(df, tz = "UTC") {
+
+  # Preferred: completion date of the questionnaire (dd.mm.yyyy)
+  fill_col <- grep("ausgefullt_am_poststempeldatum$", names(df), value = TRUE)
+  if (length(fill_col) == 1) {
+    df$when_dt <- as.POSIXct(as.Date(df[[fill_col]], format = "%d.%m.%Y"), tz = tz)
+    if (anyNA(df$when_dt)) stop("Missing or unreadable completion date in ", fill_col)
+    return(df)
+  }
 
   candidates <- intersect(
     c("when_dt", "authored", "created_at", "created",

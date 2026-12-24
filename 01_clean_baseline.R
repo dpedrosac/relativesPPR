@@ -217,9 +217,29 @@ if (is.na(fs_col) || is.null(fs_col)) {
 }
 
 
-# 2d) Create CRF subset
+# 2d) Relationship to the patient
+rel_col <- grep("beziehung.*patient", names(crf_raw), value = TRUE)[1]
+default_rel_levels <- c("Ehepartner/in", "Kind", "Andere")
+
+if (is.na(rel_col)) {
+  crf_raw$beziehung <- factor(NA_character_, levels = default_rel_levels)
+} else {
+  rel <- tolower(trimws(as.character(crf_raw[[rel_col]])))
+
+  rel <- dplyr::case_when(
+    is.na(rel) ~ NA_character_,
+    grepl("ehefrau|ehemann|partner", rel) ~ "Ehepartner/in",
+    grepl("tochter|sohn|kind", rel) ~ "Kind",
+    TRUE ~ "Andere"
+  )
+
+  crf_raw$beziehung <- factor(rel, levels = default_rel_levels)
+}
+
+
+# 2e) Create CRF subset
 crf_clean <- crf_raw |>
-  dplyr::select(patient_id, alter, geschlecht, familienstand) |>
+  dplyr::select(patient_id, alter, geschlecht, familienstand, beziehung) |>
   dplyr::distinct()
 
 
@@ -377,15 +397,18 @@ bdi_scored <- bdi_num |>
     )
   ) |>
   dplyr::ungroup() |>
-  dplyr::select(patient_id, authored, bdi_total_raw, bdi_kat_raw)
+  get_when() |>
+  dplyr::select(patient_id, when_dt, bdi_total_raw, bdi_kat_raw)
 
 
 # =========================================================
 # 6) Merge data and define baseline
 # =========================================================
 
+# ZBI and BDI are matched on the completion date (when_dt)
 dat <- zbi_scored |>
-  dplyr::left_join(bdi_scored, by = c("patient_id", "authored")) |>
+  get_when() |>
+  dplyr::left_join(bdi_scored, by = c("patient_id", "when_dt")) |>
   dplyr::left_join(crf_clean, by = "patient_id") |>
   dplyr::left_join(df_pat, by = "patient_id") |>
   dplyr::mutate(
@@ -393,7 +416,6 @@ dat <- zbi_scored |>
   )
 
 dat_baseline <- dat |>
-  get_when() |>
   dplyr::arrange(patient_id, when_dt) |>
   dplyr::group_by(patient_id) |>
   dplyr::slice_head(n = 1) |>
@@ -425,6 +447,7 @@ tbl1_baseline <- dat_baseline |>
     alter,
     geschlecht,
     familienstand,
+    beziehung,
     group
   ) |>
   gtsummary::tbl_summary(
@@ -432,7 +455,8 @@ tbl1_baseline <- dat_baseline |>
     type = list(
       gtsummary::all_continuous() ~ "continuous",
       geschlecht ~ "categorical",
-      familienstand ~ "categorical"
+      familienstand ~ "categorical",
+      beziehung ~ "categorical"
     ),
     statistic = list(
       gtsummary::all_continuous() ~ "{mean} ± {sd}",
@@ -447,7 +471,8 @@ tbl1_baseline <- dat_baseline |>
       bdi_kat_raw   ~ "BDI category (raw)",
       alter         ~ "Age (years)",
       geschlecht    ~ "Sex",
-      familienstand ~ "Marital status"
+      familienstand ~ "Marital status",
+      beziehung     ~ "Relationship to patient"
     )
   ) |>
   gtsummary::add_n() |>

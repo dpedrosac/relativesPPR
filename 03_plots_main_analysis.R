@@ -145,6 +145,7 @@ who5_map <- c(
   "etwas mehr als die hälfte der zeit" = 3,
   "etwas weniger als die hälfte der zeit" = 2,
   "ab und zu" = 1,
+  "zu keinem zeitpunkt" = 0,
   "nie" = 0
 )
 
