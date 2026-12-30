@@ -1,8 +1,24 @@
-# 06_mice_sensitivity.R
-# Sensitivitätsanalyse mit Mehrfach-Imputation (MICE)
-# - Imputation auf Ebene der Skalen (pre/post)
-# - Modell: ΔScore = post - pre ~ group
-#   für ZBI, WHO-5, BDI-II
+#!/usr/bin/env Rscript
+# =============================================================================
+# Script name:  09_mice_sensitivity.R
+# Purpose:      Sensitivity analysis with multiple imputation (mice) of the
+#               scale scores before and after. Model: change ~ group, for ZBI,
+#               WHO-5 and BDI-II.
+# Status:       documentation only, not part of run_all.R. Do not report its
+#               results; see README.md for the reason and the replacement.
+#
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
+#
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       long data and df_pat (02_longitudinal_anova.R is sourced)
+# Outputs:      Output/mice_input_wide_scales.csv
+#               Output/mice_delta_group_effects.csv
+#
+# Usage:        Rscript 09_mice_sensitivity.R
+#
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 # 0) Setup 
 

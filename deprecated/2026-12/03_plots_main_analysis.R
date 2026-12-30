@@ -1,33 +1,23 @@
 #!/usr/bin/env Rscript
-# =========================================================
-# 03_plots_main_analysis.R
-# ---------------------------------------------------------
-# Purpose:
-#   Prepare long-format pre/post scale data and generate
-#   manuscript-ready plots of mean scores ± SE by group.
+# =============================================================================
+# Script name:  03_plots_main_analysis.R
+# Purpose:      Prepare long-format pre/post data and plot mean scores +/- SE
+#               by group.
+# Status:       documentation only, not part of run_all.R. Do not report its
+#               results; see README.md for the reason and the replacement.
 #
-# Provides:
-#   - Long-format pre/post data for each scale
-#   - Group-specific mean ± SE plots
-#   - Figure export for the manuscript
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# Usage:
-#   source("03_plots_main_analysis.R")
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       exports loaded in 00_setup.R (forms 12, 15, 16, 27 and the
+#               patient list)
+# Outputs:      Output/verlauf_scores.png
 #
-# Input:
-#   - cleaned_export_qform_5_2025-10-13-09-54_12_demapped.csv
-#   - cleaned_export_qform_5_2025-10-13-09-54_15_demapped.csv
-#   - cleaned_export_qform_5_2025-10-13-09-54_16_demapped.csv
-#   - cleaned_export_qform_5_2025-10-13-09-54_27_demapped.csv
-#   - export_patients_5_2025-10-13-09-52_demapped.csv
+# Usage:        Rscript 03_plots_main_analysis.R
 #
-# Output:
-#   - Output/verlauf_scores.png
-#
-# Dependencies:
-#   00_setup.R
-# =========================================================
-
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 # =========================================================
 # 0) Load setup and additional packages
@@ -43,6 +33,65 @@ if (length(missing_extra)) {
 
 invisible(lapply(need_extra, library, character.only = TRUE))
 afex::afex_options(type = 3)
+
+
+# =========================================================
+# Scale imputation (mean substitution within tolerance)
+# =========================================================
+#
+# Moved here from 00_setup.R on 2026-12-27, because only this script uses it.
+# The current analysis no longer needs it: 01_clean_baseline.R prorates single
+# missing answers (prorated_sum()); 02b_imputation_alternative.R holds the
+# tested alternative, multiple imputation of single answers.
+#
+# Arguments:
+#   df                 - data frame
+#   items              - character vector of item column names
+#   score_name         - name for the resulting sum score column
+#   max_missing_count  - max number of missing items allowed
+#   max_missing_prop   - max proportion of missing items allowed
+
+impute_scale <- function(df, items, score_name,
+                         max_missing_count = NULL,
+                         max_missing_prop  = NULL) {
+  stopifnot(length(items) > 0)
+
+  score_sym <- rlang::sym(score_name)
+  n_items   <- length(items)
+
+  thr <- if (!is.null(max_missing_count)) {
+    max_missing_count / n_items
+  } else if (!is.null(max_missing_prop)) {
+    max_missing_prop
+  } else {
+    0
+  }
+
+  df |>
+    dplyr::rowwise() |>
+    dplyr::mutate(
+      n_obs       = sum(!is.na(dplyr::c_across(dplyr::all_of(items)))),
+      prop_miss   = 1 - n_obs / n_items,
+      person_mean = ifelse(
+        n_obs > 0,
+        mean(dplyr::c_across(dplyr::all_of(items)), na.rm = TRUE),
+        NA_real_
+      )
+    ) |>
+    dplyr::mutate(
+      dplyr::across(
+        dplyr::all_of(items),
+        ~ ifelse(is.na(.x) & prop_miss <= thr, person_mean, .x)
+      ),
+      !!score_sym := dplyr::if_else(
+        prop_miss <= thr,
+        sum(dplyr::c_across(dplyr::all_of(items)), na.rm = TRUE),
+        NA_real_
+      )
+    ) |>
+    dplyr::ungroup() |>
+    dplyr::select(-n_obs, -prop_miss, -person_mean)
+}
 
 
 # =========================================================

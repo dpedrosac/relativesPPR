@@ -1,31 +1,24 @@
 #!/usr/bin/env Rscript
-# =========================================================
-# 05_outlier_sensitivity.R
-# ---------------------------------------------------------
-# Purpose:
-#   Run a sensitivity analysis and clinical outlier review
-#   for ZBI change scores.
+# =============================================================================
+# Script name:  05_outlier_sensitivity.R
+# Purpose:      Sensitivity analysis and clinical review of the largest ZBI
+#               changes: repeated-measures ANOVA with and without them.
+# Status:       documentation only, not part of run_all.R. Do not report its
+#               results; see README.md for the reason and the replacement.
 #
-# Provides:
-#   - Selection of patients with complete pre/post ZBI data
-#   - Wide-format change-score table
-#   - Export of cases for clinical review
-#   - Repeated-measures ANOVA with and without the largest
-#     changes
-#   - Brief CSV summary of sensitivity results
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# Input:
-#   - zbi_long (created in 02_longitudinal_anova.R)
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       zbi_long (from 02_longitudinal_anova.R; must already exist)
+# Outputs:      Output/zbi_top_changes_for_clinical_review.csv
+#               Output/anova_sensitivity_summary_brief.csv
 #
-# Output:
-#   - Output/zbi_top_changes_for_clinical_review.csv
-#   - Output/anova_sensitivity_summary_brief.csv
+# Usage:        source("02_longitudinal_anova.R");
+#               source("05_outlier_sensitivity.R")
 #
-# Dependencies:
-#   00_setup.R
-#   zbi_long must already exist in the environment
-# =========================================================
-
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 # =========================================================
 # 1) Ensure ZBI data are available

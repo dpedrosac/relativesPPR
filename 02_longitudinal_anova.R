@@ -1,581 +1,231 @@
 #!/usr/bin/env Rscript
-# =========================================================
-# 02_longitudinal_anova.R
-# ---------------------------------------------------------
-# Purpose:
-#   Prepare longitudinal scale data for repeated-measures
-#   analyses and sensitivity analyses.
-#   Provides:
-#     - Scale preparation for ZBI, WHO-5, BDI-II, and CRF
-#     - Item recoding to numeric values
-#     - Scale-level imputation
-#     - Raw, imputed, and preferred ZBI scores
-#     - Pre/post assignment per patient
-#     - Mixed ANOVA (group × time)
-#     - Identification of largest individual changes
-#     - GLMM sensitivity analyses
+# =============================================================================
+# Script name:  02_longitudinal_anova.R
+# Purpose:      Exploratory group comparison at 6 months, adjusted for baseline
+#               (analysis_plan.md, part 4).
 #
-# Notes:
-#   - Table 1 is created first in 01_clean_baseline.R.
-#   - Imputation is performed here, after baseline reporting.
-#   - ZBI outputs include:
-#       zbi_total_raw = raw score, up to 4 missing items allowed
-#       zbi_total_imp = imputed score, missing items replaced
-#                       by person mean
-#       zbi_total_use = preferred score for ANOVA; imputed if
-#                       available, otherwise raw
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# Input:
-#   - cleaned_export_qform_5_2025-10-13-09-54_12_demapped.csv
-#   - cleaned_export_qform_5_2025-10-13-09-54_15_demapped.csv
-#   - cleaned_export_qform_5_2025-10-13-09-54_16_demapped.csv
-#   - cleaned_export_qform_5_2025-10-13-09-54_27_demapped.csv
-#   - export_patients_5_2025-10-13-09-52_demapped.csv
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       Data/derived/relatives_scores.csv (from 01)
+#               Data/derived/patients.csv (from 01a)
+# Outputs:      Output/gruppenvergleich_deskriptiv.csv
+#               Output/gruppenvergleich_ancova.csv
+#               Output/gruppenvergleich_zentrum.csv
+#               objects zbi_long, bdi_long, who5_long for older scripts
 #
-# Output:
-#   - Output/anova_ergebnisse.html
-#   - Output/zbi_changes.csv
-#   - Output/crf_changes.csv (if available)
-#   - Output/residuals_shapiro_per_scale.csv
-#   - Output/glmmTMB_models_all_scales.rds (if available)
+# Usage:        Rscript 02_longitudinal_anova.R
 #
-# Dependencies:
-#   00_setup.R
-# =========================================================
+# -----------------------------------------------------------------------------
+# MODEL
+#   score_T6 ~ group + score_T0 + allocation factors, HC3 standard errors.
+#   Allocation factors (D-optimal randomisation), patients at T0: BDI-II,
+#   Hoehn & Yahr, PDQ-8, age.
+#
+# -----------------------------------------------------------------------------
+# MISSING DATA
+#   - Single answers: prorated in 01_clean_baseline.R.
+#   - Whole questionnaires: not imputed. The ANCOVA uses pairs with both
+#     forms; the mixed model in 01c_main_analysis.R also uses pairs with
+#     one form.
+#
+# -----------------------------------------------------------------------------
+# CHECKS
+#   - Ordinal regression with the same variables (skewed scores).
+#   - Range of the group effect when leaving out single pairs.
+#   - Study centre as an additional covariate, as in the main trial.
+#
+# -----------------------------------------------------------------------------
+# CHANGES
+#   2026-12-27: **[CHANGES RESULTS]** ANCOVA replaces the mixed ANOVA. The
+#     file name is kept because older scripts source it.
+#   2026-12-27: sensitivity analysis with study centre added.
+#
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
-
 # =========================================================
-# 0) Load setup and configure afex
+# 0) Load setup and data
 # =========================================================
 source("00_setup.R")
-afex::afex_options(type = 3)
+
+scores   <- readr::read_csv("Data/derived/relatives_scores.csv",
+                            show_col_types = FALSE)
+patients <- readr::read_csv("Data/derived/patients.csv",
+                            show_col_types = FALSE)
+
+SCALES     <- c("ZBI", "BDI-II", "WHO-5")
+COVARIATES <- c("pbdi_T0", "hy_T0", "pdq8_T0", "age")
 
 
 # =========================================================
-# 1) Prepare ZBI and perform imputation
+# 1) Long format: only for older scripts, not used below
 # =========================================================
-
-zbi_items <- names(zbi_raw)[stringr::str_detect(names(zbi_raw), "^id\\d+_\\d+($|_)")]
-if (length(zbi_items) == 0) {
-  stop("No ZBI item columns found.")
+make_long <- function(s, label) {
+  scores |>
+    dplyr::filter(scale == s) |>
+    dplyr::inner_join(df_pat, by = c("patient" = "patient_id")) |>
+    dplyr::transmute(
+      patient,
+      time = factor(tp, levels = c("T0", "T6"), labels = c("pre", "post")),
+      score, when_dt = as.POSIXct(date), group, instrument = label
+    )
 }
 
-# Small fix: include "zu keiner zeit" in addition to "nie"
-map_levels <- c(
-  "zu keiner zeit" = 0,
-  "nie" = 0,
-  "selten" = 1,
-  "manchmal" = 2,
-  "häufig" = 3,
-  "haeufig" = 3,
-  "oft" = 3,
-  "ziemlich oft" = 3,
-  "sehr oft" = 4,
-  "fast immer" = 4,
-  "immer" = 4
-)
+zbi_long  <- make_long("ZBI",    "ZBI")
+bdi_long  <- make_long("BDI-II", "BDI-II (0–63)")
+who5_long <- make_long("WHO-5",  "WHO-5 (0–100 %)")
+crf_long  <- NULL   # the export contains no fatigue items
 
-zbi_num <- zbi_raw |>
-  dplyr::mutate(
-    dplyr::across(
-      dplyr::all_of(zbi_items),
-      ~ {
-        v <- stringr::str_to_lower(stringr::str_squish(as.character(.x)))
-        num <- suppressWarnings(readr::parse_number(v))
-        ifelse(!is.na(num), num, unname(map_levels[v]))
-      }
-    )
-  )
 
-zbi_items <- names(zbi_raw) |>
-  grep(pattern = "^id\\d{1,2}_\\d{1,2}_", x = _, value = TRUE)
-
-zbi_dat <- zbi_raw |>
-  mutate(
-    zbi_miss_n = rowSums(is.na(across(all_of(zbi_items))))
+# =========================================================
+# 2) One row per pair
+# =========================================================
+pairs_wide <- scores |>
+  dplyr::select(patient, scale, tp, score) |>
+  tidyr::pivot_wider(names_from = tp, values_from = score) |>
+  dplyr::inner_join(
+    dplyr::select(patients, patient, group, zentrum, dplyr::all_of(COVARIATES)),
+    by = "patient"
   ) |>
-  get_when() |>
-  arrange(patient, when_dt) |>
-  group_by(patient) |>
-  mutate(
-    visit_n = row_number()
-  ) |>
-  ungroup()
+  dplyr::mutate(group = factor(group, levels = c("Control", "Intervention")))
 
-zbi_imp <- impute_scale(
-  df = zbi_num,
-  items = zbi_items,
-  score_name = "zbi_total_imp",
-  max_missing_count = 4
-) |>
-  dplyr::rowwise() |>
-  dplyr::mutate(
-    na_count = sum(is.na(dplyr::c_across(dplyr::all_of(zbi_items)))),
-    zbi_total_raw = ifelse(
-      na_count <= 4,
-      sum(dplyr::c_across(dplyr::all_of(zbi_items)), na.rm = TRUE),
-      NA_real_
-    ),
-    zbi_total_use = dplyr::coalesce(zbi_total_imp, zbi_total_raw)
-  ) |>
-  dplyr::ungroup() |>
-  get_when()
+analysis_data <- function(s) {
+  d <- dplyr::filter(pairs_wide, scale == s)
+  as.data.frame(d[stats::complete.cases(d[c("T0", "T6", COVARIATES)]), ])
+}
 
-summary_check <- zbi_imp |>
+
+# =========================================================
+# 3) Description of the analysed pairs
+# =========================================================
+descriptives <- lapply(SCALES, analysis_data) |>
+  dplyr::bind_rows() |>
   dplyr::summarise(
-    n_rows = dplyr::n(),
-    na_raw = sum(is.na(zbi_total_raw)),
-    na_imp = sum(is.na(zbi_total_imp)),
-    na_use = sum(is.na(zbi_total_use)),
-    na_raw_imp_ok = sum(is.na(zbi_total_raw) & !is.na(zbi_total_imp)),
-    too_many_missing = sum(is.na(zbi_total_imp))
-  )
-
-print(summary_check)
-
-
-# =========================================================
-# 2) Prepare WHO-5 and perform imputation
-# =========================================================
-
-who5_items <- names(who5_raw)[stringr::str_detect(names(who5_raw), "^id[1-5]_")]
-
-who5_map <- c(
-  "die ganze zeit" = 5,
-  "meistens" = 4,
-  "etwas mehr als die hälfte der zeit" = 3,
-  "etwas weniger als die hälfte der zeit" = 2,
-  "ab und zu" = 1,
-  "zu keinem zeitpunkt" = 0,
-  "nie" = 0
-)
-
-who5_num <- who5_raw |>
-  dplyr::mutate(
-    dplyr::across(
-      dplyr::all_of(who5_items),
-      ~ {
-        v <- stringr::str_to_lower(stringr::str_squish(as.character(.x)))
-        unname(who5_map[v])
-      }
-    )
-  )
-
-who5_imp <- impute_scale(
-  df = who5_num,
-  items = who5_items,
-  score_name = "who5_total_imp",
-  max_missing_prop = 0.2
-)
-
-who5_scored <- who5_imp |>
-  dplyr::rowwise() |>
-  dplyr::mutate(
-    n_ans = sum(!is.na(dplyr::c_across(dplyr::all_of(who5_items)))),
-    sum_i = sum(dplyr::c_across(dplyr::all_of(who5_items)), na.rm = TRUE),
-    who5_raw = ifelse(n_ans >= 4, (sum_i / n_ans) * 5, NA_real_),
-    who5_pct = who5_raw * 4
+    n         = dplyr::n(),
+    mean_T0   = mean(T0), median_T0 = stats::median(T0),
+    mean_T6   = mean(T6), median_T6 = stats::median(T6),
+    .by = c(scale, group)
   ) |>
-  dplyr::ungroup() |>
-  get_when()
+  dplyr::arrange(match(scale, SCALES), group)
 
 
 # =========================================================
-# 3) Prepare BDI-II and perform imputation
+# 4) ANCOVA with robust standard errors, plus checks
 # =========================================================
+# Comment: with respect to previous versions, this is a slightly
+# different model. Instead of looking for different changes for
+# the groups, it controls for differences in T0 and checks for
+# differences at T6.
 
-# Small fix: exclude id25 (comment column)
-bdi_items <- names(bdi_raw)[
-  stringr::str_detect(names(bdi_raw), "^id\\d{1,2}_\\d+") &
-    !stringr::str_detect(names(bdi_raw), "^id25_")
-]
+TERM <- "groupIntervention"
 
-if (length(bdi_items) < 10) {
-  stop("BDI item columns appear incomplete.")
+# extra: further covariates, e.g. the study centre
+fit_ancova <- function(d, extra = NULL) {
+  stats::lm(stats::reformulate(c("group", "T0", COVARIATES, extra), "T6"), d)
 }
 
-bdi_num <- bdi_raw |>
-  dplyr::mutate(
-    dplyr::across(
-      dplyr::all_of(bdi_items),
-      ~ {
-        suppressWarnings(readr::parse_number(as.character(.x)))
-      }
-    )
+# Coefficients with HC3 standard errors and 95 % confidence intervals,
+# one row per term
+robust_ci <- function(m) {
+  b  <- stats::coef(m)
+  se <- sqrt(diag(sandwich::vcovHC(m, "HC3")))
+  q  <- stats::qt(.975, m$df.residual)
+  cbind(estimate = b, se_HC3 = se,
+        conf.low = b - q * se, conf.high = b + q * se)
+}
+
+compare_groups <- function(s) {
+  d  <- analysis_data(s)
+  ci <- robust_ci(fit_ancova(d))[TERM, ]
+
+  loo <- vapply(
+    seq_len(nrow(d)),
+    \(i) stats::coef(fit_ancova(d[-i, ]))[[TERM]],
+    numeric(1)
   )
 
-k_bdi <- length(bdi_items)
-
-bdi_imp <- impute_scale(
-  df = bdi_num,
-  items = bdi_items,
-  score_name = "bdi2_total_imp",
-  max_missing_count = 4
-)
-
-bdi_scored <- bdi_imp |>
-  dplyr::rowwise() |>
-  dplyr::mutate(
-    n_ans = sum(!is.na(dplyr::c_across(dplyr::all_of(bdi_items)))),
-    sum_i = sum(dplyr::c_across(dplyr::all_of(bdi_items)), na.rm = TRUE),
-    bdi2_total = ifelse(
-      n_ans >= ceiling(0.8 * k_bdi),
-      (sum_i / n_ans) * k_bdi,
-      NA_real_
-    )
-  ) |>
-  dplyr::ungroup() |>
-  get_when()
-
-
-# =========================================================
-# 4) Prepare CRF / fatigue and perform imputation
-# =========================================================
-
-crf_item_names <- c(
-  "id48_1_sie_haben_aufgrund_ihrer_pflegeaufgaben_ein_gefuehl_von_muede_sein",
-  "id49_1_sie_haben_sich_haeufig_muede_gefuehlt",
-  "id50_1_sie_fuehlen_sich_koerperlich_erschoepft",
-  "id51_1_sie_haben_haeufig_das_gefuehl_geistig_ausgelaugt_zu_sein",
-  "id52_1_sie_empfinden_ihre_pflegeaufgabe_als_koerperlich_anstrengend",
-  "id53_1_sie_empfinden_ihre_pflegeaufgabe_als_geistig_anstrengend"
-)
-
-crf_item_names <- intersect(crf_item_names, names(crf_raw))
-
-if (length(crf_item_names) > 0) {
-  message("CRF items found: ", paste(crf_item_names, collapse = ", "))
-
-  crf_num <- crf_raw |>
-    dplyr::mutate(
-      dplyr::across(
-        dplyr::all_of(crf_item_names),
-        ~ {
-          suppressWarnings(readr::parse_number(as.character(.x)))
-        }
-      )
-    )
-
-  crf_imp <- impute_scale(
-    df = crf_num,
-    items = crf_item_names,
-    score_name = "crf_total_imp",
-    max_missing_prop = 0.2
+  o <- ordinal::clm(
+    stats::reformulate(c("group", "T0", COVARIATES), "y"),
+    data = transform(d, y = factor(round(T6, 4), ordered = TRUE))
   )
-
-  crf_scored <- crf_imp |>
-    dplyr::rowwise() |>
-    dplyr::mutate(
-      n_ans = sum(!is.na(dplyr::c_across(dplyr::all_of(crf_item_names)))),
-      sum_i = sum(dplyr::c_across(dplyr::all_of(crf_item_names)), na.rm = TRUE),
-      crf_total = ifelse(
-        n_ans >= ceiling(0.8 * length(crf_item_names)),
-        (sum_i / n_ans) * length(crf_item_names),
-        NA_real_
-      )
-    ) |>
-    dplyr::ungroup() |>
-    get_when()
-
-} else {
-  warning("No matching CRF items found; CRF analysis skipped.")
-  crf_scored <- NULL
-}
-
-
-# =========================================================
-# 5) Create long-format data and run ANOVA
-# =========================================================
-
-make_long_with_group <- function(df_scored, score_var, instrument_label) {
-  if (is.null(df_scored)) return(NULL)
-
-  df_long <- df_scored |>
-    add_pre_post() |>
-    dplyr::select(patient, time, score = {{ score_var }}, when_dt) |>
-    dplyr::left_join(df_pat, by = c("patient" = "patient_id")) |>
-    dplyr::mutate(
-      instrument = instrument_label,
-      group = factor(group, levels = c("Control", "Intervention")),
-      time = factor(time, levels = c("pre", "post")),
-      score = as.numeric(score)
-    )
-
-  df_long
-}
-
-zbi_long  <- make_long_with_group(zbi_imp, zbi_total_use, "ZBI")
-who5_long <- make_long_with_group(who5_scored, who5_pct, "WHO-5 (0–100 %)")
-bdi_long  <- make_long_with_group(bdi_scored, bdi2_total, "BDI-II (0–63)")
-crf_long  <- make_long_with_group(crf_scored, crf_total, "CRF")
-
-long_list <- list(
-  "WHO-5 (0–100 %)" = who5_long,
-  "BDI-II (0–63)" = bdi_long,
-  "ZBI" = zbi_long,
-  "CRF" = crf_long
-)
-
-long_list <- long_list[!vapply(long_list, is.null, logical(1))]
-
-run_anova_summary <- function(dlong, instrument_label) {
-  ids_both <- dlong |>
-    dplyr::count(patient) |>
-    dplyr::filter(n >= 2) |>
-    dplyr::pull(patient)
-
-  d2 <- dlong |>
-    dplyr::filter(patient %in% ids_both) |>
-    dplyr::mutate(
-      group = factor(group, levels = c("Control", "Intervention")),
-      time = factor(time, levels = c("pre", "post")),
-      score = as.numeric(score)
-    )
-
-  wide_tmp <- d2 |>
-    dplyr::select(patient, time, score) |>
-    tidyr::pivot_wider(names_from = time, values_from = score)
-
-  if (nrow(dplyr::filter(wide_tmp, !is.na(pre) & !is.na(post))) < 3) {
-    return(NULL)
-  }
-
-  fit <- afex::aov_car(
-    score ~ group * time + Error(patient / time),
-    data = d2,
-    factorize = FALSE
-  )
-
-  res <- afex::nice(fit, es = "pes") |>
-    dplyr::as_tibble()
-
-  if (!"Effect" %in% names(res)) {
-    if ("term" %in% names(res)) res <- dplyr::rename(res, Effect = term)
-    if ("Term" %in% names(res)) res <- dplyr::rename(res, Effect = Term)
-  }
-
-  if (!all(c("df1", "df2") %in% names(res))) {
-    if (all(c("num.Df", "den.Df") %in% names(res))) {
-      res <- dplyr::rename(res, df1 = num.Df, df2 = den.Df)
-    } else if ("df" %in% names(res)) {
-      res <- tidyr::separate(
-        res,
-        df,
-        into = c("df1", "df2"),
-        sep = ",\\s*",
-        convert = TRUE,
-        fill = "right"
-      )
-    }
-  }
-
-  if (!"pes" %in% names(res) && "ges" %in% names(res)) {
-    res <- dplyr::rename(res, pes = ges)
-  }
-
-  keep <- intersect(c("Effect", "F", "df1", "df2", "p.value", "pes"), names(res))
-
-  res |>
-    dplyr::mutate(instrument = instrument_label) |>
-    dplyr::select(instrument, dplyr::all_of(keep))
-}
-
-anova_list <- purrr::imap(long_list, ~ run_anova_summary(.x, .y))
-anova_results <- purrr::compact(anova_list)
-
-anova_table <- if (length(anova_results)) {
-  dplyr::bind_rows(anova_results)
-} else {
-  dplyr::tibble(
-    instrument = character(),
-    Effect = character(),
-    F = numeric(),
-    df1 = numeric(),
-    df2 = numeric(),
-    p.value = numeric(),
-    pes = numeric()
-  )
-}
-
-anova_table <- anova_table |>
-  dplyr::mutate(
-    F = round(as.numeric(F), 2),
-    df1 = suppressWarnings(round(as.numeric(df1), 0)),
-    df2 = suppressWarnings(round(as.numeric(df2), 0)),
-    p.value = signif(as.numeric(p.value), 3),
-    pes = round(as.numeric(pes), 3)
-  )
-
-anova_gt <- anova_table |>
-  gt::gt() |>
-  gt::tab_header(
-    title = gt::md("**ANOVA results (group × time)**"),
-    subtitle = "Only patients with complete pre- and post-values"
-  ) |>
-  gt::sub_missing(columns = dplyr::everything(), missing_text = "-")
-
-
-# =========================================================
-# 6) Identify largest individual ZBI and CRF changes
-# =========================================================
-
-zbi_pairs <- zbi_long |>
-  dplyr::count(patient) |>
-  dplyr::filter(n >= 2) |>
-  dplyr::pull(patient)
-
-zbi_wide <- zbi_long |>
-  dplyr::filter(patient %in% zbi_pairs) |>
-  dplyr::select(patient, group, time, score) |>
-  tidyr::pivot_wider(names_from = time, values_from = score) |>
-  dplyr::mutate(change = post - pre) |>
-  dplyr::arrange(dplyr::desc(abs(change)))
-
-if (!is.null(crf_long)) {
-  crf_pairs <- crf_long |>
-    dplyr::count(patient) |>
-    dplyr::filter(n >= 2) |>
-    dplyr::pull(patient)
-
-  crf_wide <- crf_long |>
-    dplyr::filter(patient %in% crf_pairs) |>
-    dplyr::select(patient, group, time, score) |>
-    tidyr::pivot_wider(names_from = time, values_from = score) |>
-    dplyr::mutate(change = post - pre) |>
-    dplyr::arrange(dplyr::desc(abs(change)))
-}
-
-
-# =========================================================
-# 7) Save ANOVA outputs and change files
-# =========================================================
-
-if (!dir.exists("Output")) {
-  dir.create("Output", recursive = TRUE, showWarnings = FALSE)
-}
-
-gt::gtsave(anova_gt, "Output/anova_ergebnisse.html")
-utils::write.csv(zbi_wide, "Output/zbi_changes.csv", row.names = FALSE)
-
-if (exists("crf_wide")) {
-  utils::write.csv(crf_wide, "Output/crf_changes.csv", row.names = FALSE)
-}
-
-message(
-  "Files saved: Output/anova_ergebnisse.html, zbi_changes.csv",
-  if (exists("crf_wide")) ", crf_changes.csv" else ""
-)
-
-
-# =========================================================
-# 8) Residual normality and GLMM models
-# =========================================================
-resid_diag_list <- purrr::imap(long_list, function(dlong, instrument_label) {
-  ids_both <- dlong |>
-    dplyr::count(patient) |>
-    dplyr::filter(n >= 2) |>
-    dplyr::pull(patient)
-
-  d2 <- dlong |>
-    dplyr::filter(patient %in% ids_both) |>
-    dplyr::mutate(
-      group = factor(group, levels = c("Control", "Intervention")),
-      time = factor(time, levels = c("pre", "post")),
-      score = as.numeric(score)
-    )
-
-  if (nrow(d2) < 3) return(NULL)
-
-  lm_fit <- stats::lm(score ~ group * time, data = d2)
-  res <- stats::residuals(lm_fit)
-
-  if (length(res) < 3 || length(res) > 5000) {
-    shapiro_p <- NA_real_
-  } else {
-    shapiro_p <- tryCatch(
-      stats::shapiro.test(res)$p.value,
-      error = function(e) NA_real_
-    )
-  }
+  if (o$convergence$code != 0) stop("Ordinal model did not converge: ", s)
+  oc <- stats::coef(summary(o))[TERM, ]
 
   dplyr::tibble(
-    instrument = instrument_label,
-    n_obs = nrow(d2),
-    shapiro_p = shapiro_p
+    scale = s, n_control = sum(d$group == "Control"),
+    n_intervention = sum(d$group == "Intervention"),
+    difference = ci[["estimate"]],
+    conf.low = ci[["conf.low"]], conf.high = ci[["conf.high"]],
+    loo_min = min(loo), loo_max = max(loo),
+    ordinal_or = exp(oc[[1]]),
+    ordinal_low = exp(oc[[1]] - 1.96 * oc[[2]]),
+    ordinal_high = exp(oc[[1]] + 1.96 * oc[[2]])
   )
-})
-
-resid_diag_table <- resid_diag_list |>
-  purrr::compact() |>
-  dplyr::bind_rows()
-
-if (!dir.exists("Output")) {
-  dir.create("Output", recursive = TRUE, showWarnings = FALSE)
 }
 
-utils::write.csv(
-  resid_diag_table,
-  "Output/residuals_shapiro_per_scale.csv",
-  row.names = FALSE
-)
+# Show the fitted model in the terminal: equation and all coefficients.
+print_model <- function(s) {
+  d <- analysis_data(s)
+  m <- fit_ancova(d)
+  b <- stats::coef(m)
 
-message(
-  "Shapiro-Wilk residual summary saved to ",
-  "Output/residuals_shapiro_per_scale.csv"
-)
+  terms <- sprintf("%s %.2f*%s", ifelse(b[-1] < 0, "-", "+"), abs(b[-1]),
+                   names(b)[-1])
+  cat("\n---- ", s, " (n = ", nrow(d), " pairs) ----\n", sep = "")
+  cat("Model:  ", deparse1(stats::formula(m)), "\n", sep = "")
+  cat("Fitted: T6 = ", sprintf("%.2f", b[1]), " ",
+      paste(terms, collapse = " "), "\n\n", sep = "")
+  print(round(robust_ci(m), 2))
+}
+invisible(lapply(SCALES, print_model))
+
+ancova_table <- dplyr::bind_rows(lapply(SCALES, compare_groups))
 
 
 # =========================================================
-# 8b) GLMM with glmmTMB (nbinom2) as a more robust alternative
+# 5) Sensitivity analysis: study centre as covariate
 # =========================================================
-
-if ("glmmTMB" %in% rownames(installed.packages())) {
-  glmm_models <- purrr::imap(long_list, function(dlong, instrument_label) {
-    ids_both <- dlong |>
-      dplyr::count(patient) |>
-      dplyr::filter(n >= 2) |>
-      dplyr::pull(patient)
-
-    d2 <- dlong |>
-      dplyr::filter(patient %in% ids_both) |>
-      dplyr::mutate(
-        group = factor(group, levels = c("Control", "Intervention")),
-        time = factor(time, levels = c("pre", "post")),
-        score = as.numeric(score)
-      )
-
-    if (nrow(d2) < 3) return(NULL)
-
-    # GLMM: score ~ group * time + random intercept for patient
-    fit_glmm <- tryCatch(
-      glmmTMB::glmmTMB(
-        score ~ group * time + (1 | patient),
-        data = d2,
-        family = glmmTMB::nbinom2()
-      ),
-      error = function(e) {
-        message(
-          "GLMM for ", instrument_label,
-          " could not be estimated: ", e$message
-        )
-        return(NULL)
-      }
+# Added after the results of the group comparison were known. Both rows use
+# the same pairs (centre known), so that they differ only in the adjustment.
+fit_centre <- function(s) {
+  d <- analysis_data(s)
+  d <- d[!is.na(d$zentrum), ]
+  models <- list(
+    "without centre" = fit_ancova(d),
+    "with centre"    = fit_ancova(d, extra = "zentrum")
+  )
+  dplyr::bind_rows(lapply(names(models), \(label) {
+    ci <- robust_ci(models[[label]])[TERM, ]
+    dplyr::tibble(
+      scale = s, model = label, n = nrow(d),
+      n_hamburg = sum(d$zentrum == "Hamburg"),
+      difference = ci[["estimate"]],
+      conf.low = ci[["conf.low"]], conf.high = ci[["conf.high"]]
     )
-
-    if (is.null(fit_glmm)) return(NULL)
-
-    list(
-      instrument = instrument_label,
-      model = fit_glmm,
-      summary = summary(fit_glmm)
-    )
-  })
-
-  glmm_models <- purrr::compact(glmm_models)
-  saveRDS(glmm_models, file = "Output/glmmTMB_models_all_scales.rds")
-
-  message("GLMM models saved to Output/glmmTMB_models_all_scales.rds")
-
-} else {
-  message("Package 'glmmTMB' not installed; GLMM sensitivity analysis skipped.")
+  }))
 }
+
+centre_table <- dplyr::bind_rows(lapply(SCALES, fit_centre))
+
+
+# =========================================================
+# 6) Save
+# =========================================================
+if (!dir.exists("Output")) dir.create("Output", recursive = TRUE)
+readr::write_csv(descriptives, "Output/gruppenvergleich_deskriptiv.csv")
+readr::write_csv(ancova_table, "Output/gruppenvergleich_ancova.csv")
+readr::write_csv(centre_table, "Output/gruppenvergleich_zentrum.csv")
+
+round_print <- function(d) {
+  d <- dplyr::mutate(
+    d, dplyr::across(dplyr::where(is.numeric), \(x) round(x, 2))
+  )
+  print(as.data.frame(d))
+}
+round_print(descriptives)
+cat("\nDifference at T6 (Intervention - Control), adjusted for baseline:\n")
+round_print(ancova_table)
+cat("\nSame comparison with study centre (sensitivity analysis):\n")
+round_print(centre_table)

@@ -1,20 +1,32 @@
-# 02b_imputation_alternative.R
-# Alternative zur Imputation in 02_longitudinal_anova.R (dieses bleibt unverändert)
+#!/usr/bin/env Rscript
+# =============================================================================
+# Script name:  02b_imputation_alternative.R
+# Purpose:      Alternative to the imputation formerly used in 02: single
+#               missing items are multiply imputed at item level; a missing
+#               form is not imputed but handled by a mixed model that also uses
+#               persons with one form (assumption: MAR).
+# Status:       documentation only, not part of run_all.R. Do not report its
+#               results; see README.md for the reason and the replacement.
 #
-# Idee: zwei Arten fehlender Werte werden getrennt behandelt
-#   a) einzelne Items / eine Seite fehlen   -> multiple Imputation auf Itemebene
-#   b) ein ganzer Bogen fehlt (kein "post") -> keine Imputation, sondern gemischtes
-#      Modell (LMM), das auch Personen mit nur einem Bogen nutzt (Annahme: MAR)
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# Weitere Unterschiede zu 02:
-#   - Unbekannte Antworttexte führen zum Abbruch statt still zu NA
-#   - Personen mit nur einem Bogen bleiben in der Analyse
-# Zeitpunkt ist wie in 02 das Ausfülldatum ("Ausgefüllt am / Poststempeldatum").
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       exports loaded in 00_setup.R
+# Outputs:      Output/imputation_vergleich.csv
 #
-# Personen mit nur einem Bogen: pre oder post nach Abstand zum frühesten Datum der
-# Person in allen vier Fragebögen (Grenze 90 Tage). Gibt es kein weiteres Datum,
-# wird pre angenommen.
-# Output: Output/imputation_vergleich.csv
+# Usage:        Rscript 02b_imputation_alternative.R
+#
+# -----------------------------------------------------------------------------
+# DIFFERENCES FROM THE FORMER 02
+#   - Unknown answer texts stop the script instead of becoming NA.
+#   - Persons with only one form stay in the analysis. Their form counts as
+#     pre or post by the distance to the person's earliest date in all four
+#     questionnaires (limit 90 days); without any other date, pre is assumed.
+#   - Time point is the completion date (postmark date), as in 02.
+#
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 source("00_setup.R")
 library(mice)

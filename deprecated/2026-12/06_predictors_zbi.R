@@ -1,25 +1,24 @@
 #!/usr/bin/env Rscript
-# =========================================================
-# 06_predictors_zbi.R
-# ---------------------------------------------------------
-# Purpose:
-#   Univariate predictor analysis for:
-#     a) Baseline caregiver burden (ZBI_pre)
-#     b) Change in burden (ΔZBI = post – pre)
-#   Includes clinical scales, socio-demographic factors,
-#   and caregiving-related variables.
+# =============================================================================
+# Script name:  06_predictors_zbi.R
+# Purpose:      Univariate predictors of baseline burden (ZBI at T0) and of its
+#               change (post minus pre): clinical scales, socio-demographic
+#               factors and caregiving variables.
+# Status:       documentation only, not part of run_all.R. Do not report its
+#               results; see README.md for the reason and the replacement.
 #
-# Usage:
-#   source("06_predictors_zbi.R")
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# Inputs:
-#   - Objects from 02_longitudinal_anova.R:
-#       zbi_long, who5_long, bdi_long, df_pat, crf_raw
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       zbi_long, who5_long, bdi_long, df_pat, crf_raw (from 00 and 02)
+# Outputs:      Output/zbi_predictors_univariate.csv
+#               Output/zbi_moderator_ancova.csv
 #
-# Outputs:
-#   - Output/zbi_predictors_univariate.csv
-#   - Output/zbi_moderator_ancova.csv
-# =========================================================
+# Usage:        Rscript 06_predictors_zbi.R
+#
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 source("00_setup.R")
 

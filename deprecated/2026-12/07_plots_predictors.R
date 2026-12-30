@@ -1,20 +1,24 @@
 #!/usr/bin/env Rscript
-# =========================================================
-# 07_plots_predictors.R
-# ---------------------------------------------------------
-# Purpose:
-#   Create forest plots for:
-#     A) Baseline predictors of ZBI_pre
-#     B) Moderator effects from ANCOVA (group × predictor)
+# =============================================================================
+# Script name:  07_plots_predictors.R
+# Purpose:      Forest plots of the baseline predictors of the ZBI (A) and of
+#               the moderator effects from the ANCOVA, group x predictor (B).
+# Status:       documentation only, not part of run_all.R. Do not report its
+#               results; see README.md for the reason and the replacement.
 #
-# Input:
-#   - Output/zbi_predictors_univariate.csv
-#   - res_moderator (from analysis script)
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# Output:
-#   - Output/forest_baseline_zbi_A.png
-#   - Output/forest_moderators_zbi_B.png
-# =========================================================
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       Output/zbi_predictors_univariate.csv (from 06)
+#               res_moderator (from 06; must already exist)
+# Outputs:      Output/forest_baseline_zbi_A.png
+#               Output/forest_moderators_zbi_B.png
+#
+# Usage:        source("06_predictors_zbi.R"); source("07_plots_predictors.R")
+#
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 source("00_setup.R")
 

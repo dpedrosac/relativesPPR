@@ -48,10 +48,16 @@ po/*~
 # RStudio Connect folder
 rsconnect/
 
-# Old versions and data folders
-/deprecated/
+# Data folders
 /Data/
 /Output/
+
+# Earlier scripts: only the scripts in deprecated/2026-12/ are published. Older
+# versions and old results contain study IDs and stay local.
+/deprecated/*
+!/deprecated/2026-12/
+/deprecated/2026-12/*
+!/deprecated/2026-12/*.R
 
 # Never commit study data, wherever it is stored
 *.csv
@@ -61,3 +67,9 @@ rsconnect/
 *.sav
 *.rds
 *.RData
+
+# Summary for our own use, not published
+/summary.R
+
+# German working version of the analysis plan, not published
+/analysis_plan_de.md

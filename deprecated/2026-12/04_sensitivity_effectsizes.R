@@ -1,42 +1,27 @@
 #!/usr/bin/env Rscript
-# =========================================================
-# 03_sensitivity_effectsizes.R
-# ---------------------------------------------------------
-# Purpose:
-#   Run sensitivity analyses for ZBI including imputation,
-#   outlier inspection, repeated-measures ANOVA, and effect
-#   size estimation.
+# =============================================================================
+# Script name:  04_sensitivity_effectsizes.R
+# Purpose:      Sensitivity analyses for the ZBI: imputation, outlier
+#               inspection, repeated-measures ANOVA with and without outliers,
+#               effect sizes within and between groups. Draws no figures.
+# Status:       documentation only, not part of run_all.R. Do not report its
+#               results; see README.md for the reason and the replacement.
 #
-# Provides:
-#   - Numeric recoding of ZBI items
-#   - Raw and imputed ZBI total scores
-#   - Pre/post long-format ZBI data
-#   - Identification of largest individual changes
-#   - Outlier overview
-#   - Repeated-measures ANOVA with and without outliers
-#   - Within-group and between-group effect sizes
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# Notes:
-#   - No plots are generated in this script.
-#   - Output is written to the Output/ directory.
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       zbi_raw, df_pat (from 00_setup.R)
+# Outputs:      Output/zbi_imputed_overview.csv
+#               Output/zbi_top_changes_for_clinical_review.csv
+#               Output/zbi_outliers_top2.csv
+#               Output/anova_sensitivity_summary.rds
+#               Output/zbi_effectsizes.html
 #
-# Input:
-#   - Objects created upstream, including:
-#       zbi_raw
-#       df_pat
-#   - 00_setup.R
+# Usage:        Rscript 04_sensitivity_effectsizes.R
 #
-# Output:
-#   - Output/zbi_imputed_overview.csv
-#   - Output/zbi_top_changes_for_clinical_review.csv
-#   - Output/zbi_outliers_top2.csv
-#   - Output/anova_sensitivity_summary.rds
-#   - Output/zbi_effectsizes.html
-#
-# Dependencies:
-#   00_setup.R
-# =========================================================
-
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 # =========================================================
 # 0) Load setup and configure afex

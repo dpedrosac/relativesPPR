@@ -1,5 +1,26 @@
-# 08_mcid_responder.R
-# MCID-Analyse + Responder + logistische Regression + Grafiken
+#!/usr/bin/env Rscript
+# =============================================================================
+# Script name:  08_mcid_responder.R
+# Purpose:      Responder analysis based on the MCID: responder tables,
+#               logistic regression and figures.
+# Status:       documentation only, not part of run_all.R. Do not report its
+#               results; see README.md for the reason and the replacement.
+#
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
+#
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       zbi_long, who5_long, bdi_long (02_longitudinal_anova.R is
+#               sourced)
+# Outputs:      Output/mcid_responder_zbi.csv, _who5.csv, _bdi.csv
+#               Output/mcid_or_all.csv
+#               Output/mcid_plot_zbi.png, _who5.png, _bdi.png
+#               Output/mcid_forest_or.png
+#
+# Usage:        Rscript 08_mcid_responder.R
+#
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 source("00_setup.R")
 source("02_longitudinal_anova.R")  # liefert zbi_long, who5_long, bdi_long

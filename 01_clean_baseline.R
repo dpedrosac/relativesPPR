@@ -1,36 +1,42 @@
 #!/usr/bin/env Rscript
-# =========================================================
-# 01_clean_baseline.R
-# ---------------------------------------------------------
-# Purpose:
-#   Create the baseline dataset without imputation.
-#   Table 1 is based exclusively on observed, non-imputed
-#   raw data. Imputation is performed later in
-#   02_longitudinal_anova.R.
+# =============================================================================
+# Script name:  01_clean_baseline.R
+# Purpose:      Clean the baseline characteristics of the relatives and compute
+#               all sum scores used later on: ZBI, BDI-II and WHO-5 of the
+#               relatives, BDI-II and NMSS of the patients.
 #
-# Notes:
-#   - This script performs no imputation.
-#   - Baseline values are derived from the earliest available
-#     time point per patient.
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# Changes:
-#   2026-03-12:
-#     ZBI had multiple combinations, so data were previously
-#     not uniquely identifiable.
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       exports loaded in 00_setup.R (forms 12, 15, 16, 27)
+#               Data/patients_raw/bdi_new.csv, nmss_raw.csv
+#               Data/manual/korrekturen.csv (documented corrections)
+# Outputs:      Data/derived/patients_nmss_bdi.csv (patient, tp, date, pbdi,
+#               nmss)
+#               Data/derived/relatives_scores.csv (patient, scale, tp, date,
+#               score)
+#               Data/derived/relatives_baseline.csv
 #
-# Input:
-#   - cleaned_export_qform_5_2025-10-13-09-54_16_demapped.csv
-#   - export_patients_5_2025-10-13-09-52_demapped.csv
-#   - cleaned_export_qform_5_2025-10-13-09-54_27_demapped.csv
-#   - cleaned_export_qform_5_2025-10-13-09-54_15_demapped.csv
+# Usage:        Rscript 01_clean_baseline.R
 #
-# Output:
-#   - Output/table1_baseline_<timestamp>.html
+# -----------------------------------------------------------------------------
+# RULES (see analysis_plan.md, section 5)
+#   - Few missing answers are prorated (mean of the person's other answers);
+#     above the limit the score is missing.
+#   - Whole questionnaires are never imputed.
+#   - Forms are assigned to T0 or T6 by date (nearest to the patient's T0 or
+#     T0 + 183 days), not by their order.
 #
-# Dependencies:
-#   00_setup.R
-# =========================================================
-
+# -----------------------------------------------------------------------------
+# CHANGES
+#   2026-03-12: ZBI had multiple combinations, so data were previously not
+#     uniquely identifiable.
+#   2026-12-27: Missing answers no longer count as 0;
+#     NMSS and BDI-II of the patients added; Table 1 moved to 01b_table1.R.
+#
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
 # =========================================================
 # 0) Load setup and helpers
@@ -38,7 +44,7 @@
 source("00_setup.R")
 
 # =========================================================
-# 1) Harmonize IDs
+# 1) Harmonize IDs from randomisation and DIZ Gießen
 # =========================================================
 
 idcol_zbi <- detect_patient_id_col(zbi_raw)
@@ -54,7 +60,7 @@ if (idcol_crf != "patient_id") {
 }
 
 standardize_id <- function(x) {
-  trimws(as.character(x))
+  trimws(as.character(x)) # removes white space
 }
 
 zbi_raw$patient_id <- standardize_id(zbi_raw$patient_id)
@@ -237,269 +243,172 @@ if (is.na(rel_col)) {
 }
 
 
-# 2e) Create CRF subset
+# 2e) Create CRF subset (one row per relative, earliest form)
+care_col  <- grep("^id22_14_welchen_pflegegrad", names(crf_raw), value = TRUE)
+house_col <- grep("^id16_12_leben_sie", names(crf_raw), value = TRUE)
+stopifnot(length(care_col) == 1, length(house_col) == 1)
+
 crf_clean <- crf_raw |>
-  dplyr::select(patient_id, alter, geschlecht, familienstand, beziehung) |>
-  dplyr::distinct()
-
-
-# =========================================================
-# 3) ZBI: identify items and map response values robustly
-# =========================================================
-
-zbi_items <- names(zbi_raw)[stringr::str_detect(names(zbi_raw), "^id\\d+_\\d+")]
-if (length(zbi_items) == 0) {
-  zbi_items <- names(zbi_raw)[stringr::str_detect(names(zbi_raw), "^id\\d+")]
-}
-if (length(zbi_items) == 0) {
-  stop("No ZBI item columns found.")
-}
-
-map_levels <- c(
-  "zu keiner zeit" = 0,   # corresponds to "never"
-  "nie" = 0,
-  "selten" = 1,
-  "manchmal" = 2,
-  "häufig" = 3,
-  "haeufig" = 3,
-  "oft" = 3,
-  "ziemlich oft" = 3,
-  "sehr oft" = 4,
-  "fast immer" = 4,
-  "immer" = 4,
-  "trifft nicht zu" = 0,
-  "nie/überhaupt nicht" = 0,
-  "gelegentlich" = 2,
-  "hin und wieder" = 2,
-  "häufig/oft" = 3,
-  "ziemlich häufig" = 3,
-  "sehr häufig" = 4,
-  "meistens" = 4
-)
-
-parse_likert <- function(x) {
-  v <- tolower(trimws(as.character(x)))
-  num <- suppressWarnings(readr::parse_number(v))  # e.g. "3 - häufig"
-  out <- ifelse(!is.na(num), num, unname(map_levels[v]))
-  suppressWarnings(as.numeric(out))
-}
-
-zbi_num <- zbi_raw |>
-  dplyr::mutate(
-    dplyr::across(dplyr::all_of(zbi_items), parse_likert)
-  )
-
-
-# =========================================================
-# 4) Compute ZBI score (no imputation; max 4 missing items)
-# =========================================================
-
-zbi_scored <- zbi_num |>
-  dplyr::rowwise() |>
-  dplyr::mutate(
-    na_count = sum(is.na(dplyr::c_across(dplyr::all_of(zbi_items)))),
-    zbi_total_raw = ifelse(
-      na_count <= 4,
-      sum(dplyr::c_across(dplyr::all_of(zbi_items)), na.rm = TRUE),
-      NA_real_
-    ),
-    zbi_kat_raw = cut(
-      zbi_total_raw,
-      breaks = c(-Inf, 20, 40, 60, Inf),
-      labels = c("keine/geringe", "leicht", "moderat", "schwer"),
-      right = TRUE
-    )
-  ) |>
-  dplyr::ungroup()
-
-
-# =========================================================
-# 5a) Read and score BDI (BDI-II, 21 items, 0-3)
-# =========================================================
-
-bdi_raw <- read_latest("cleaned_export_qform_5_2025-10-13-09-54_15_demapped.csv")
-
-# Detect and standardize patient_id
-idcol_bdi <- detect_patient_id_col(bdi_raw)
-if (idcol_bdi != "patient_id") {
-  bdi_raw <- bdi_raw |>
-    dplyr::rename(patient_id = !!rlang::sym(idcol_bdi))
-}
-
-bdi_raw$patient_id <- trimws(as.character(bdi_raw$patient_id))
-
-# Item columns (id<number> or id<number>_<number>)
-# Exclude id25_ (comments)
-bdi_items <- names(bdi_raw)[
-  stringr::str_detect(names(bdi_raw), "^id\\d{1,2}_\\d+") &
-    !stringr::str_detect(names(bdi_raw), "^id25_")
-]
-
-if (length(bdi_items) == 0) {
-  stop("No BDI item columns found (file 15).")
-}
-
-# Robust text-to-number mapping
-bdi_map <- c(
-  "0" = 0,
-  "1" = 1,
-  "2" = 2,
-  "3" = 3,
-  "gar nicht" = 0,
-  "überhaupt nicht" = 0,
-  "ueberhaupt nicht" = 0,
-  "trifft nicht zu" = 0,
-  "nie" = 0,
-  "leicht" = 1,
-  "ein wenig" = 1,
-  "ein bisschen" = 1,
-  "manchmal" = 1,
-  "mäßig" = 2,
-  "maessig" = 2,
-  "ziemlich" = 2,
-  "oft" = 2,
-  "stark" = 3,
-  "sehr stark" = 3,
-  "fast immer" = 3,
-  "immer" = 3
-)
-
-parse_bdi <- function(x) {
-  v <- tolower(trimws(as.character(x)))
-  num <- suppressWarnings(readr::parse_number(v))  # captures "2 - mäßig" etc.
-  out <- ifelse(!is.na(num), num, unname(bdi_map[v]))
-  suppressWarnings(as.numeric(out))
-}
-
-bdi_num <- bdi_raw |>
-  dplyr::mutate(
-    dplyr::across(dplyr::all_of(bdi_items), parse_bdi)
-  )
-
-# Compute BDI score without imputation:
-# allow at most 2 missing items, otherwise NA
-# if <= 2 items are missing, sum observed items only
-bdi_scored <- bdi_num |>
-  dplyr::rowwise() |>
-  dplyr::mutate(
-    bdi_na_count = sum(is.na(dplyr::c_across(dplyr::all_of(bdi_items)))),
-    bdi_total_raw = ifelse(
-      bdi_na_count <= 2,
-      sum(dplyr::c_across(dplyr::all_of(bdi_items)), na.rm = TRUE),
-      NA_real_
-    ),
-    bdi_kat_raw = dplyr::case_when(
-      !is.na(bdi_total_raw) & bdi_total_raw <= 13 ~ "minimal",
-      !is.na(bdi_total_raw) & bdi_total_raw <= 19 ~ "leicht",
-      !is.na(bdi_total_raw) & bdi_total_raw <= 28 ~ "moderat",
-      !is.na(bdi_total_raw) & bdi_total_raw >= 29 ~ "schwer",
-      TRUE ~ NA_character_
-    )
-  ) |>
-  dplyr::ungroup() |>
   get_when() |>
-  dplyr::select(patient_id, when_dt, bdi_total_raw, bdi_kat_raw)
-
-
-# =========================================================
-# 6) Merge data and define baseline
-# =========================================================
-
-# ZBI and BDI are matched on the completion date (when_dt)
-dat <- zbi_scored |>
-  get_when() |>
-  dplyr::left_join(bdi_scored, by = c("patient_id", "when_dt")) |>
-  dplyr::left_join(crf_clean, by = "patient_id") |>
-  dplyr::left_join(df_pat, by = "patient_id") |>
-  dplyr::mutate(
-    group = factor(group, levels = c("Control", "Intervention"))
-  )
-
-dat_baseline <- dat |>
-  dplyr::arrange(patient_id, when_dt) |>
-  dplyr::group_by(patient_id) |>
-  dplyr::slice_head(n = 1) |>
-  dplyr::ungroup() |>
-  dplyr::mutate(
-    geschlecht = if (!is.factor(geschlecht)) {
-      factor(geschlecht, levels = c("weiblich", "männlich", "divers"))
-    } else {
-      geschlecht
-    },
-    familienstand = if (!is.factor(familienstand)) {
-      factor(familienstand, levels = default_fs_levels)
-    } else {
-      familienstand
-    }
+  dplyr::arrange(when_dt) |>
+  dplyr::distinct(patient_id, .keep_all = TRUE) |>
+  dplyr::transmute(
+    patient = patient_id, alter, geschlecht, familienstand, beziehung,
+    pflegegrad = .data[[care_col]],
+    gemeinsamer_haushalt = .data[[house_col]]
   )
 
 
 # =========================================================
-# 7) Create Table 1 (gtsummary)
+# 3) Scoring helpers
 # =========================================================
 
-tbl1_baseline <- dat_baseline |>
-  dplyr::select(
-    zbi_total_raw,
-    zbi_kat_raw,
-    bdi_total_raw,
-    bdi_kat_raw,
-    alter,
-    geschlecht,
-    familienstand,
-    beziehung,
-    group
-  ) |>
-  gtsummary::tbl_summary(
-    by = group,
-    type = list(
-      gtsummary::all_continuous() ~ "continuous",
-      geschlecht ~ "categorical",
-      familienstand ~ "categorical",
-      beziehung ~ "categorical"
-    ),
-    statistic = list(
-      gtsummary::all_continuous() ~ "{mean} ± {sd}",
-      gtsummary::all_categorical() ~ "{n} ({p}%)"
-    ),
-    percent = "column",
-    missing = "ifany",
-    label = list(
-      zbi_total_raw ~ "ZBI total score (raw)",
-      zbi_kat_raw   ~ "ZBI category (raw)",
-      bdi_total_raw ~ "BDI total score (raw)",
-      bdi_kat_raw   ~ "BDI category (raw)",
-      alter         ~ "Age (years)",
-      geschlecht    ~ "Sex",
-      familienstand ~ "Marital status",
-      beziehung     ~ "Relationship to patient"
-    )
-  ) |>
-  gtsummary::add_n() |>
-  gtsummary::bold_labels() |>
-  gtsummary::modify_caption(
-    "**Table 1 (baseline, no imputation).** Mean ± SD; n (%)."
-  )
-
-# Optional: add p-values
-# tbl1_baseline <- tbl1_baseline |>
-#   gtsummary::add_p(test = everything() ~ "wilcox.test")
-
-
-gt_tbl <- gtsummary::as_gt(tbl1_baseline)
-print(gt_tbl)
-
-if (!dir.exists("Output")) {
-  dir.create("Output", recursive = TRUE, showWarnings = FALSE)
+# Recode answers; stop on any answer that cannot be mapped
+recode_items <- function(df, items, fun) {
+  out <- lapply(df[items], fun)
+  bad <- unlist(Map(\(o, n) unique(o[!is.na(o) & is.na(n)]), df[items], out))
+  if (length(bad)) stop("Unknown answers: ", paste(unique(bad), collapse = " | "))
+  as.matrix(as.data.frame(out))
 }
 
-stamp <- format(Sys.time(), "%Y%m%d-%H%M%S")
-out_file <- normalizePath(
-  file.path("Output", paste0("table1_baseline_", stamp, ".html")),
-  winslash = "/",
-  mustWork = FALSE
+# Sum score, prorated if at most max_missing answers are missing
+prorated_sum <- function(m, max_missing) {
+  ifelse(rowSums(is.na(m)) <= max_missing, rowMeans(m, na.rm = TRUE) * ncol(m), NA_real_)
+}
+
+# T0 or T6, whichever is closer to the date of the form
+nearest_tp <- function(date, t0) {
+  gap <- as.numeric(date - t0)
+  ifelse(abs(gap) <= abs(gap - 183), "T0", "T6")
+}
+
+from_text <- function(map) {
+  \(x) unname(map[stringr::str_to_lower(stringr::str_squish(as.character(x)))])
+}
+
+zbi_map <- c("nie" = 0, "zu keiner zeit" = 0, "selten" = 1, "manchmal" = 2,
+             "häufig" = 3, "ziemlich oft" = 3, "fast immer" = 4)
+who5_map <- c("zu keinem zeitpunkt" = 0, "ab und zu" = 1,
+              "etwas weniger als die hälfte der zeit" = 2,
+              "etwas mehr als die hälfte der zeit" = 3,
+              "meistens" = 4, "die ganze zeit" = 5)
+bdi_code <- function(x) as.numeric(stringr::str_extract(as.character(x), "^\\s*[0-3]"))
+
+
+# =========================================================
+# 4) Patients: BDI-II and NMSS
+# =========================================================
+
+corrections <- readr::read_csv(
+  "Data/manual/korrekturen.csv", col_types = readr::cols(.default = "c")
 )
+corr <- function(f, a) dplyr::filter(corrections, feld == f, aktion == a)
 
-gt::gtsave(gt_tbl, out_file, inline_css = TRUE)
-message("Table saved to: ", out_file)
+read_patient_file <- function(name) {
+  readr::read_csv(
+    file.path("Data/patients_raw", name),
+    col_types = readr::cols(.default = "c"), na = c("", "NA"),
+    name_repair = "unique_quiet"
+  ) |>
+    dplyr::filter(!patient %in% corr("person", "ausschluss")$patient)
+}
 
+# 4a) BDI-II: 21 items, at most 2 missing
+pbdi_raw   <- read_patient_file("bdi_new.csv")
+pbdi_items <- grep("^id\\d+_\\d+\\.", names(pbdi_raw), value = TRUE)
+stopifnot(length(pbdi_items) == 21)
+
+pbdi <- pbdi_raw |>
+  dplyr::transmute(
+    patient, tp = Timepoint, date = as.Date(postdate),
+    pbdi = prorated_sum(recode_items(pbdi_raw, pbdi_items, as.numeric), 2)
+  )
+
+# The date of the patient's first BDI-II defines T0
+t0 <- pbdi |> dplyr::filter(tp == "T0") |> dplyr::select(patient, t0 = date)
+stopifnot(!anyNA(t0$t0), !anyDuplicated(t0$patient))
+
+# 4b) NMSS: 30 items (severity x frequency), at least 80 % answered
+nmss_raw   <- read_patient_file("nmss_raw.csv")
+nmss_items <- grep("^id\\d+_\\d+\\.\\.", names(nmss_raw), value = TRUE)
+stopifnot(length(nmss_items) == 30)
+
+nmss_num <- recode_items(nmss_raw, nmss_items, as.numeric)
+stopifnot(all(nmss_num %in% c(0, 1, 2, 3, 4, 6, 8, 9, 12, NA)))
+
+date_fix <- corr("nmss_datum", "ersetzen")
+nmss <- nmss_raw |>
+  dplyr::mutate(
+    nmss = prorated_sum(nmss_num, 6),
+    date = as.Date(ifelse(
+      stringr::str_detect(postdate, "^20"), postdate,
+      date_fix$neu[match(patient, date_fix$patient)]
+    ))
+  ) |>
+  dplyr::filter(!id %in% corr("nmss", "fehlend")$neu) |>
+  dplyr::inner_join(t0, by = "patient") |>
+  dplyr::mutate(tp = nearest_tp(date, t0)) |>
+  dplyr::select(patient, tp, nmss)
+stopifnot(!anyNA(nmss$tp), !anyDuplicated(nmss[c("patient", "tp")]))
+
+patients_nmss_bdi <- dplyr::full_join(pbdi, nmss, by = c("patient", "tp"))
+
+
+# =========================================================
+# 5) Relatives: ZBI, BDI-II, WHO-5
+# =========================================================
+
+score_relatives <- function(df, scale, items, fun, max_missing, factor = 1) {
+  df |>
+    get_when() |>
+    dplyr::transmute(
+      patient = trimws(.data[[detect_patient_id_col(df)]]),
+      scale   = scale,
+      date    = as.Date(when_dt),
+      score   = prorated_sum(recode_items(df, items, fun), max_missing) * factor
+    ) |>
+    dplyr::inner_join(t0, by = "patient") |>
+    dplyr::mutate(
+      tp         = nearest_tp(date, t0),
+      off_target = abs(as.numeric(date - t0) - ifelse(tp == "T0", 0, 183))
+    ) |>
+    # several forms at one time point: complete before incomplete, then nearest
+    dplyr::arrange(is.na(score), off_target) |>
+    dplyr::distinct(patient, tp, .keep_all = TRUE) |>
+    dplyr::select(patient, scale, tp, date, score)
+}
+
+zbi_items  <- grep("^id\\d+_\\d+_", names(zbi_raw), value = TRUE)
+bdi_items  <- get_bdi_items(bdi_raw)
+who5_items <- grep("^id[1-5]_", names(who5_raw), value = TRUE)
+stopifnot(length(zbi_items) == 22, length(bdi_items) == 21, length(who5_items) == 5)
+
+relatives_scores <- dplyr::bind_rows(
+  score_relatives(zbi_raw,  "ZBI",    zbi_items,  from_text(zbi_map),  4),
+  score_relatives(bdi_raw,  "BDI-II", bdi_items,  bdi_code,            2),
+  score_relatives(who5_raw, "WHO-5",  who5_items, from_text(who5_map), 0, factor = 4)
+) |>
+  dplyr::arrange(scale, patient, tp)
+
+
+# =========================================================
+# 6) Baseline dataset: one row per participating relative
+# =========================================================
+
+relatives_baseline <- relatives_scores |>
+  dplyr::distinct(patient) |>
+  dplyr::left_join(crf_clean, by = "patient") |>
+  dplyr::left_join(df_pat, by = c("patient" = "patient_id"))
+stopifnot(!anyDuplicated(relatives_baseline$patient), !anyNA(relatives_baseline$group))
+
+
+# =========================================================
+# 7) Save
+# =========================================================
+
+readr::write_csv(patients_nmss_bdi,  "Data/derived/patients_nmss_bdi.csv")
+readr::write_csv(relatives_scores,   "Data/derived/relatives_scores.csv")
+readr::write_csv(relatives_baseline, "Data/derived/relatives_baseline.csv")
+
+message("Patients: ", nrow(t0), " | relatives: ", nrow(relatives_baseline))
+print(dplyr::count(dplyr::filter(relatives_scores, !is.na(score)), scale, tp))

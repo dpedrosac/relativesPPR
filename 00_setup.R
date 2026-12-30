@@ -1,27 +1,51 @@
 #!/usr/bin/env Rscript
-# =========================================================
-# 00_setup.R
-# ---------------------------------------------------------
-# Purpose:
-#   Central setup script loaded by all analysis scripts.
-#   Provides:
-#     - Package installation and loading
-#     - Global options
-#     - Data reading helpers
-#     - Date/time parsing utilities
-#     - Pre/post time-point assignment
-#     - Scale imputation helpers
-#     - Instrument-specific helpers (BDI, ZBI)
-#     - read raw data into workspace
+# =============================================================================
+# Script name:  00_setup.R
+# Purpose:      Shared setup, loaded by the other scripts: checks and loads
+#               packages, reads questionnaires of the relatives and the
+#               trial arm of the patients, provides helper functions. No scores
+#               and no statistics are computed, no files written.
 #
-# Input:
-#   - Data/exports_demapped_251013/ (CSV files)
+# Authors:      Liz Wappler, Anna Pedrosa, David Pedrosa
 #
-# =========================================================
+# Project:      ParkProReakt (2022-2025), study of the relatives
+# Repository:   https://github.com/dpedrosac/relativesPPR/
+# Inputs:       Data/exports_demapped_251013/ (export of 2025-10-13)
+#                 ..._12_demapped.csv      WHO-5 of the relatives
+#                 ..._15_demapped.csv      BDI-II of the relatives
+#                 ..._16_demapped.csv      ZBI of the relatives
+#                 ..._27_demapped.csv      characteristics of the relatives
+#                 export_patients_...csv   patient ID and trial arm
+# Outputs:      no files; objects in the workspace:
+#                 who5_raw, bdi_raw, zbi_raw, crf_raw   questionnaires
+#                 df_pat                                patient_id, group
+#
+# Usage:        source("00_setup.R")   # from the project folder
+#
+# -----------------------------------------------------------------------------
+# HELPERS
+#   - In use: read_latest(), detect_patient_id_col(), parse_any_datetime(),
+#     get_when(), get_bdi_items().
+#   - Only for scripts kept as documentation: add_pre_post() (03, 04).
+#
+# -----------------------------------------------------------------------------
+# CHANGES
+#   2026-12-24: **[CHANGES RESULTS]** get_when() uses the completion date
+#     (postmark) instead of the date of data entry.
+#   2026-12-27: missing packages stop the script with a message; they are no
+#     longer installed automatically.
+#   2026-12-27: impute_scale() moved to 03_plots_main_analysis.R and
+#     recode_zbi_item() removed. Neither is needed any more since this version:
+#     01_clean_baseline.R prorates single missing answers (prorated_sum()).
+#     02b_imputation_alternative.R holds the tested alternative, multiple
+#     imputation of single answers. Both scripts are in deprecated/2026-12/.
+#     Last commit with both functions here: c925594.
+#
+# See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
+# =============================================================================
 
-
 # =========================================================
-# 0) Install missing packages and load all dependencies
+# 0) Check and load all packages
 # =========================================================
 
 pkgs <- c(
@@ -31,19 +55,28 @@ pkgs <- c(
   "glmmTMB", "ggplot2", "scales", "afex"
 )
 
-install_missing <- function(p) {
-  missing_pkgs <- setdiff(p, rownames(installed.packages()))
-  if (length(missing_pkgs) > 0) install.packages(missing_pkgs)
+# Packages are never installed without asking; the message says what to run
+missing_pkgs <- pkgs[!nzchar(vapply(pkgs, \(p) system.file(package = p), ""))]
+if (length(missing_pkgs) > 0) {
+  stop("Missing package(s): ", paste(missing_pkgs, collapse = ", "),
+       "\n  Install with: install.packages(c(",
+       paste(sprintf('"%s"', missing_pkgs), collapse = ", "), "))",
+       call. = FALSE)
 }
 
-install_missing(pkgs)
 invisible(lapply(pkgs, library, character.only = TRUE))
 
 options(dplyr.summarise.inform = FALSE)
 
 
 # =========================================================
-# 1) Paths and data reading
+# 1) Helpers
+#      read_latest()            read one CSV export
+#      detect_patient_id_col()  find the patient ID column
+#      parse_any_datetime()     dates in any format to POSIXct
+#      get_when()               completion date of a form
+#      add_pre_post()           label first and last form (only 03, 04)
+#      get_bdi_items()          BDI-II item columns
 # =========================================================
 
 # Directory containing the latest CSV exports (2025-10-13)
@@ -53,6 +86,7 @@ data_dir <- normalizePath(
   mustWork  = FALSE
 )
 
+# ---- read_latest(): read one CSV export (raw data) ----
 read_latest <- function(filename) {
   # Read a CSV from the data directory with robust encoding and NA handling
   readr::read_csv(
@@ -66,10 +100,7 @@ read_latest <- function(filename) {
 }
 
 
-# =========================================================
-# 2) Helper: detect patient ID column
-# =========================================================
-
+# ---- detect_patient_id_col(): find the patient ID column ----
 detect_patient_id_col <- function(df) {
   # Returns the first matching candidate column name for patient ID
   candidates <- c("patient", "patient_id", "pat_id", "pid", "id_patient", "id")
@@ -86,10 +117,7 @@ detect_patient_id_col <- function(df) {
 }
 
 
-# =========================================================
-# 3) Date/time parsing: unified POSIXct output
-# =========================================================
-#
+# ---- parse_any_datetime(): dates in any format to POSIXct ----
 # Supports: ISO, German d.m.Y, m/d/Y, and Excel serial numbers.
 
 parse_any_datetime <- function(x, tz = "UTC") {
@@ -137,10 +165,7 @@ parse_any_datetime <- function(x, tz = "UTC") {
 }
 
 
-# =========================================================
-# 4) Create "when_dt" column (POSIXct) from multiple candidates
-# =========================================================
-#
+# ---- get_when(): completion date of a form (column when_dt) ----
 # Uses the completion date ("Ausgefüllt am / Poststempeldatum") if available.
 # `authored` is only the date of data entry, which can be months later.
 # Falls back to row-number ordering per patient if no date found.
@@ -198,13 +223,10 @@ get_when <- function(df, tz = "UTC") {
 }
 
 
-# =========================================================
-# 5) Assign pre/post labels based on earliest/latest row
-# =========================================================
-
+# ---- add_pre_post(): label first and last form (only used by 03, 04) ----
 add_pre_post <- function(df_long, time_col = "when_dt", id_col = NULL) {
   # Labels first row per patient as "pre" and last as "post".
-  # Rows in between are dropped. Single-row patients are labelled "single".
+  # Rows in between and patients with a single row are dropped.
 
   stopifnot(time_col %in% names(df_long))
 
@@ -230,64 +252,7 @@ add_pre_post <- function(df_long, time_col = "when_dt", id_col = NULL) {
 }
 
 
-# =========================================================
-# 6) Scale imputation (mean substitution within tolerance)
-# =========================================================
-#
-# Arguments:
-#   df                 - data frame
-#   items              - character vector of item column names
-#   score_name         - name for the resulting sum score column
-#   max_missing_count  - max number of missing items allowed
-#   max_missing_prop   - max proportion of missing items allowed
-
-impute_scale <- function(df, items, score_name,
-                         max_missing_count = NULL,
-                         max_missing_prop  = NULL) {
-  stopifnot(length(items) > 0)
-
-  score_sym <- rlang::sym(score_name)
-  n_items   <- length(items)
-
-  thr <- if (!is.null(max_missing_count)) {
-    max_missing_count / n_items
-  } else if (!is.null(max_missing_prop)) {
-    max_missing_prop
-  } else {
-    0
-  }
-
-  df |>
-    dplyr::rowwise() |>
-    dplyr::mutate(
-      n_obs       = sum(!is.na(dplyr::c_across(dplyr::all_of(items)))),
-      prop_miss   = 1 - n_obs / n_items,
-      person_mean = ifelse(
-        n_obs > 0,
-        mean(dplyr::c_across(dplyr::all_of(items)), na.rm = TRUE),
-        NA_real_
-      )
-    ) |>
-    dplyr::mutate(
-      dplyr::across(
-        dplyr::all_of(items),
-        ~ ifelse(is.na(.x) & prop_miss <= thr, person_mean, .x)
-      ),
-      !!score_sym := dplyr::if_else(
-        prop_miss <= thr,
-        sum(dplyr::c_across(dplyr::all_of(items)), na.rm = TRUE),
-        NA_real_
-      )
-    ) |>
-    dplyr::ungroup() |>
-    dplyr::select(-n_obs, -prop_miss, -person_mean)
-}
-
-
-# =========================================================
-# 7) BDI helper: select item columns (exclude id25*)
-# =========================================================
-
+# ---- get_bdi_items(): BDI-II item columns ----
 get_bdi_items <- function(df) {
   # Returns column names matching BDI item pattern, excluding id25_* range
   names(df)[
@@ -298,41 +263,8 @@ get_bdi_items <- function(df) {
 
 
 # =========================================================
-# 8) ZBI helper: recode response categories to 0–4
-# =========================================================
-#
-# Maps both "zu keiner zeit" and "nie" to 0
-# to handle minor label variations across data exports.
-
-recode_zbi_item <- function(x) {
-  dplyr::recode(
-    x,
-    "zu keiner zeit" = 0L,
-    "nie"            = 0L,
-    "selten"         = 1L,
-    "manchmal"       = 2L,
-    "ziemlich oft"   = 3L,
-    "fast immer"     = 4L,
-    .default         = NA_integer_
-  )
-}
-
-
-# =========================================================
-# Optional: quick sanity check (uncomment to run)
-# =========================================================
-
-# df_test <- read_latest("fragebogen_scores.csv") |>
-#   get_when() |>
-#   add_pre_post()
-# dplyr::glimpse(df_test)
-# summary(df_test$when_dt)
-# table(df_test$time, useNA = "ifany")
-
-
-
-# =========================================================
-# 9) Read data
+# 2) Read data: WHO-5, BDI-II, ZBI, characteristics of the relatives (crf_raw)
+#    and trial arm of the patients (df_pat)
 # =========================================================
 
 who5_raw <- read_latest("cleaned_export_qform_5_2025-10-13-09-54_12_demapped.csv")
