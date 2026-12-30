@@ -29,22 +29,23 @@
 # ---- 1. Scripts in order, with their expected output ----
 DER <- "Data/derived"
 OUT <- "Output"
-DRA <- "Output/entwurf"
+RES <- "Output/results"
 
 STEPS <- list(
   "01_clean_baseline.R" = file.path(DER, c(
     "patients_nmss_bdi.csv", "relatives_scores.csv", "relatives_baseline.csv")),
   "01a_prepare_patients.R" = file.path(DER, "patients.csv"),
-  "01b_table1.R" = file.path(OUT, c("table1_paare.html", "table1_paare.csv")),
-  "01c_main_analysis.R" = file.path(DRA, c(
-    "teil1_smd.csv", "teil1_logit.csv", "teil2_haupt.csv",
-    "teil2_sensitivitaet.csv", "teil3.csv", "teil4.csv",
-    "zusatz_korrelationen.csv", "zusatz_nmss_bdi.csv", "sessionInfo.txt")),
+  "01b_table1.R" = file.path(OUT, c("table1_pairs.html", "table1_pairs.csv")),
+  "01c_main_analysis.R" = file.path(RES, c(
+    "part1_smd.csv", "part1_logit.csv", "part2_main.csv",
+    "part2_sensitivity.csv", "part3_course.csv", "part4_group_check.csv",
+    "addition_a_correlations.csv", "addition_b_nmss_bdi.csv",
+    "sessionInfo.txt")),
   "02_longitudinal_anova.R" = file.path(OUT, c(
-    "gruppenvergleich_deskriptiv.csv", "gruppenvergleich_ancova.csv",
-    "gruppenvergleich_zentrum.csv")),
-  "15_indirect_effects.R" = file.path(DRA, c(
-    "zusatz_indirekt.csv", "zusatz_ausgangsbelastung.csv")),
+    "group_descriptives.csv", "group_ancova.csv",
+    "group_centre.csv")),
+  "15_indirect_effects.R" = file.path(RES, c(
+    "addition_c_indirect.csv", "addition_d_baseline_score.csv")),
   "16_figures.R" = file.path(OUT, "figures", paste0(
     rep(c("fig1_predictors", "fig2_pdq39", "fig3_course", "fig4_correlations"),
         each = 2), c(".pdf", ".png")))
@@ -61,7 +62,7 @@ INPUTS <- c(
     "bdi_new.csv", "nmss_raw.csv", "hoehnyahr_new.csv", "updrs_new.csv",
     "pdq39_sortiert_Final.csv", "randomisation_table.csv",
     "cleaned_export_qform_5_2025-10-13-09-54_30_demapped.csv")),
-  file.path("Data/manual", c("korrekturen.csv", "pruefliste.csv"))
+  file.path("Data/manual", c("corrections.csv", "checklist.csv"))
 )
 
 PACKAGES <- c(
@@ -109,4 +110,4 @@ run_step <- function(script, i) {
 }
 
 for (i in seq_along(STEPS)) run_step(names(STEPS)[i], i)
-cat("\nAll steps finished. Results: Output/ and Output/entwurf/\n")
+cat("\nAll steps finished. Results: Output/ and Output/results/\n")

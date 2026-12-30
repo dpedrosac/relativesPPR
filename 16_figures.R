@@ -9,9 +9,9 @@
 #
 # Project:      ParkProReakt (2022-2025), study of the relatives
 # Repository:   https://github.com/dpedrosac/relativesPPR/
-# Inputs:       Output/entwurf/teil2_haupt.csv, zusatz_korrelationen.csv (from
+# Inputs:       Output/results/part2_main.csv, addition_a_correlations.csv (from
 #               01c)
-#               Output/gruppenvergleich_deskriptiv.csv (from 02)
+#               Output/group_descriptives.csv (from 02)
 #               Data/derived/relatives_scores.csv (from 01), patients.csv (from
 #               01a)
 # Outputs:      Output/figures/fig1_predictors, fig2_pdq39, fig3_course,
@@ -180,9 +180,9 @@ save_figure <- function(plot, name, height) {
 read_table <- function(file) readr::read_csv(file, show_col_types = FALSE)
 
 # Results computed in 01c_main_analysis.R and 02_longitudinal_anova.R
-main_model   <- read_table("Output/entwurf/teil2_haupt.csv")
-correlations <- read_table("Output/entwurf/zusatz_korrelationen.csv")
-descriptives <- read_table("Output/gruppenvergleich_deskriptiv.csv")
+main_model   <- read_table("Output/results/part2_main.csv")
+correlations <- read_table("Output/results/addition_a_correlations.csv")
+descriptives <- read_table("Output/group_descriptives.csv")
 
 # One row per relative and scale, with the scores in columns T0 and T6.
 # in_group_model: all four allocation variables known, as needed by the model
@@ -406,7 +406,7 @@ draw_figure(
 # relative. The WHO-5 is reversed, so that a positive number always means: the
 # worse the patient's condition, the worse the relative feels.
 
-# file = label in zusatz_korrelationen.csv; rows of one block stand together
+# file = label in addition_a_correlations.csv; rows of one block stand together
 FIG4_ROWS <- tibble::tribble(
   ~file,                      ~label,                              ~block,
   "PDQ-39",                   "Worse quality of life (PDQ-39)",    1,

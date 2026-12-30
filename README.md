@@ -29,7 +29,7 @@ Run in this order from the project folder:
 | 6 | `15_indirect_effects.R` | Exploratory: indirect effect via the patients' condition, effect by baseline score |
 | 7 | `16_figures.R` | All figures (PDF and PNG in `Output/figures/`) |
 
-`00_setup.R` (packages, helpers, import) is loaded by the other scripts, except `01a` and `16`. Patient files are expected in `Data/patients_raw/`, the two files maintained by hand (`korrekturen.csv`, `pruefliste.csv`) in `Data/manual/`. `Data/derived/` holds intermediate results only and is rewritten on every run. None of these folders is in the repository.
+`00_setup.R` (packages, helpers, import) is loaded by the other scripts, except `01a` and `16`. Patient files are expected in `Data/patients_raw/`, the two files maintained by hand (`corrections.csv`, `checklist.csv`) in `Data/manual/`. `Data/derived/` holds intermediate results only and is rewritten on every run. None of these folders is in the repository.
 
 Run everything in this order with one command (about one minute):
 
@@ -64,7 +64,7 @@ These scripts are kept in `deprecated/2026-12/` for transparency. **Do not repor
 
 ## Software Requirements
 
-R ≥ 4.2. The current results were computed with R 4.6; package versions are written to `Output/entwurf/sessionInfo.txt`.
+R ≥ 4.2. The current results were computed with R 4.6; package versions are written to `Output/results/sessionInfo.txt`.
 
 **Core packages:** tidyverse packages, gtsummary, gt, mice, ordinal, lmerTest, sandwich, car, patchwork, ragg, systemfonts
 

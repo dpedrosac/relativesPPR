@@ -11,7 +11,7 @@
 # Repository:   https://github.com/dpedrosac/relativesPPR/
 # Inputs:       Data/patients_raw/ (or the folder given as argument)
 #               Data/derived/patients_nmss_bdi.csv (from 01)
-#               Data/manual/korrekturen.csv (documented corrections)
+#               Data/manual/corrections.csv (documented corrections)
 # Outputs:      Data/derived/patients.csv (ID, age and scores only; no birth
 #               dates, postal codes or free text)
 #
@@ -29,7 +29,7 @@
 #   - Few missing answers are prorated with the mean of the person's other
 #     answers; above the limit the score is missing (limits: analysis_plan.md,
 #     section 5).
-#   - Corrections of single persons are listed in korrekturen.csv with the
+#   - Corrections of single persons are listed in corrections.csv with the
 #     reason. No study IDs in this script.
 #
 # See STYLE_GUIDE.md for conventions and analysis_plan.md for the analysis plan.
@@ -67,7 +67,7 @@ read_raw <- function(pattern, delim = ",") {
 }
 
 # Corrections for one field, e.g. corr("person", "ausschluss")
-corrections <- read_text("Data/manual/korrekturen.csv")
+corrections <- read_text("Data/manual/corrections.csv")
 corr <- function(field, action) {
   filter(corrections, feld == field, aktion == action)
 }

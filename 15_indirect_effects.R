@@ -12,8 +12,8 @@
 # Repository:   https://github.com/dpedrosac/relativesPPR/
 # Inputs:       Data/derived/patients.csv (from 01a), relatives_scores.csv
 #               (from 01)
-# Outputs:      Output/entwurf/zusatz_indirekt.csv
-#               Output/entwurf/zusatz_ausgangsbelastung.csv
+# Outputs:      Output/results/addition_c_indirect.csv
+#               Output/results/addition_d_baseline_score.csv
 #
 # Usage:        Rscript 15_indirect_effects.R
 #
@@ -45,13 +45,13 @@ N_BOOTSTRAP <- 5000
 SCALES      <- c("ZBI", "BDI-II", "WHO-5")               # relatives
 MEDIATORS   <- c("PDQ-39" = "pdq39", "NMSS" = "nmss",    # patients
                  "BDI-II" = "pbdi")
-OUT_DIR     <- "Output/entwurf"
+OUT_DIR     <- "Output/results"
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
 # Parallel computing saves time but is not available on Windows
 N_CORES <- if (.Platform$OS.type == "windows") 1 else 4
 
-# Print a result and write it to Output/entwurf/
+# Print a result and write it to Output/results/
 report <- function(title, d, file) {
   readr::write_csv(d, file.path(OUT_DIR, file))
   cat("\n###", title, "\n")
@@ -162,7 +162,7 @@ b_per_4_points <- indirect |>
                 dplyr::across(c(est, lo, hi), \(x) 4 * x))
 
 report("Addition C: paths with 95 % bootstrap interval",
-       dplyr::bind_rows(indirect, b_per_4_points), "zusatz_indirekt.csv")
+       dplyr::bind_rows(indirect, b_per_4_points), "addition_c_indirect.csv")
 
 
 # =========================================================
@@ -216,4 +216,4 @@ effect_by_baseline <- function(s) {
 
 report("Addition D: group difference by score at T0",
        dplyr::bind_rows(lapply(SCALES, effect_by_baseline)),
-       "zusatz_ausgangsbelastung.csv")
+       "addition_d_baseline_score.csv")

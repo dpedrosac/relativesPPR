@@ -45,7 +45,7 @@ adapted to this guide.
 | `run_all.R` | run everything in order | compute |
 
 Corrections of single values are never written into a script. They go into
-`Data/manual/korrekturen.csv` with the reason, and **study IDs never appear in
+`Data/manual/corrections.csv` with the reason, and **study IDs never appear in
 code or documentation in the repository**.
 
 ## 3. Names
@@ -95,7 +95,7 @@ factor(group, levels = c("Control", "Intervention"))
 
 - One fixed seed (`20251130`) wherever random numbers are used.
 - Every script runs on its own in a fresh R session.
-- Package versions are written to `Output/entwurf/sessionInfo.txt`.
+- Package versions are written to `Output/results/sessionInfo.txt`.
 - `Data/` and `Output/` stay out of Git. Tables with single persons are not
   shared.
 
@@ -216,10 +216,10 @@ the folder in `RELATIVES_FONT_DIR`; otherwise it warns and uses a substitute.
 
 | File | Content | Source |
 |---|---|---|
-| `fig1_predictors` | **main result (panel A):** odds ratios of the five predictors | `teil2_haupt.csv` |
-| `fig2_pdq39` | relatives' scores by PDQ-39 of the patient, one point per pair | derived data, `zusatz_korrelationen.csv` |
+| `fig1_predictors` | **main result (panel A):** odds ratios of the five predictors | `part2_main.csv` |
+| `fig2_pdq39` | relatives' scores by PDQ-39 of the patient, one point per pair | derived data, `addition_a_correlations.csv` |
 | `fig3_course` | scores at baseline and 6 months by arm, single lines and median | derived data |
-| `fig4_correlations` | shaded table: Spearman correlations of eight patient characteristics | `zusatz_korrelationen.csv` |
+| `fig4_correlations` | shaded table: Spearman correlations of eight patient characteristics | `addition_a_correlations.csv` |
 
 Group differences and the indirect effect are reported in a table or in the
 text. A figure of their own would give these exploratory results too much weight.

@@ -11,7 +11,7 @@
 # Repository:   https://github.com/dpedrosac/relativesPPR/
 # Inputs:       exports loaded in 00_setup.R (forms 12, 15, 16, 27)
 #               Data/patients_raw/bdi_new.csv, nmss_raw.csv
-#               Data/manual/korrekturen.csv (documented corrections)
+#               Data/manual/corrections.csv (documented corrections)
 # Outputs:      Data/derived/patients_nmss_bdi.csv (patient, tp, date, pbdi,
 #               nmss)
 #               Data/derived/relatives_scores.csv (patient, scale, tp, date,
@@ -300,7 +300,7 @@ bdi_code <- function(x) as.numeric(stringr::str_extract(as.character(x), "^\\s*[
 # =========================================================
 
 corrections <- readr::read_csv(
-  "Data/manual/korrekturen.csv", col_types = readr::cols(.default = "c")
+  "Data/manual/corrections.csv", col_types = readr::cols(.default = "c")
 )
 corr <- function(f, a) dplyr::filter(corrections, feld == f, aktion == a)
 

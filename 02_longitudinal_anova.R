@@ -10,9 +10,9 @@
 # Repository:   https://github.com/dpedrosac/relativesPPR/
 # Inputs:       Data/derived/relatives_scores.csv (from 01)
 #               Data/derived/patients.csv (from 01a)
-# Outputs:      Output/gruppenvergleich_deskriptiv.csv
-#               Output/gruppenvergleich_ancova.csv
-#               Output/gruppenvergleich_zentrum.csv
+# Outputs:      Output/group_descriptives.csv
+#               Output/group_ancova.csv
+#               Output/group_centre.csv
 #               objects zbi_long, bdi_long, who5_long for older scripts
 #
 # Usage:        Rscript 02_longitudinal_anova.R
@@ -214,9 +214,9 @@ centre_table <- dplyr::bind_rows(lapply(SCALES, fit_centre))
 # 6) Save
 # =========================================================
 if (!dir.exists("Output")) dir.create("Output", recursive = TRUE)
-readr::write_csv(descriptives, "Output/gruppenvergleich_deskriptiv.csv")
-readr::write_csv(ancova_table, "Output/gruppenvergleich_ancova.csv")
-readr::write_csv(centre_table, "Output/gruppenvergleich_zentrum.csv")
+readr::write_csv(descriptives, "Output/group_descriptives.csv")
+readr::write_csv(ancova_table, "Output/group_ancova.csv")
+readr::write_csv(centre_table, "Output/group_centre.csv")
 
 round_print <- function(d) {
   d <- dplyr::mutate(

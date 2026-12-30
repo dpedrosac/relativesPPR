@@ -12,7 +12,7 @@
 # Inputs:       Data/derived/relatives_baseline.csv, relatives_scores.csv (from
 #               01)
 #               Data/derived/patients.csv (from 01a)
-# Outputs:      Output/table1_paare.html, Output/table1_paare.csv
+# Outputs:      Output/table1_pairs.html, Output/table1_pairs.csv
 #
 # Usage:        Rscript 01b_table1.R
 #
@@ -102,10 +102,10 @@ if (!dir.exists("Output")) dir.create("Output", recursive = TRUE)
 # Markdown in the labels: only after tbl_stack(), which needs gtsummary tables
 table1_gt <- gtsummary::as_gt(table1) |>
   gt::fmt_markdown(columns = label)
-gt::gtsave(table1_gt, normalizePath("Output/table1_paare.html", mustWork = FALSE))
+gt::gtsave(table1_gt, normalizePath("Output/table1_pairs.html", mustWork = FALSE))
 
 # The CSV cannot show line breaks
 table1_csv <- tibble::as_tibble(table1, col_labels = FALSE) |>
   dplyr::mutate(label = gsub("<br>", " ", label, fixed = TRUE))
-readr::write_csv(table1_csv, "Output/table1_paare.csv", na = "")
+readr::write_csv(table1_csv, "Output/table1_pairs.csv", na = "")
 print(as.data.frame(table1_csv))

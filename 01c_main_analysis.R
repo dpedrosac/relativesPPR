@@ -13,11 +13,11 @@
 # Inputs:       Data/derived/relatives_scores.csv, relatives_baseline.csv
 #               (from 01)
 #               Data/derived/patients.csv (from 01a)
-#               Data/manual/korrekturen.csv, pruefliste.csv
+#               Data/manual/corrections.csv, checklist.csv
 #               zbi_raw from 00_setup.R (row order only)
-# Outputs:      Output/entwurf/teil*.csv, zusatz_korrelationen.csv,
-#               zusatz_nmss_bdi.csv (summarised results only)
-#               Output/entwurf/sessionInfo.txt
+# Outputs:      Output/results/part*.csv, addition_a_correlations.csv,
+#               addition_b_nmss_bdi.csv (summarised results only)
+#               Output/results/sessionInfo.txt
 #
 # Usage:        Rscript 01c_main_analysis.R
 #
@@ -38,7 +38,7 @@ suppressPackageStartupMessages({
 SEED          <- 20251130
 N_IMPUTATIONS <- 50
 SCALES        <- c("ZBI", "BDI-II", "WHO-5")
-OUT_DIR       <- "Output/entwurf"
+OUT_DIR       <- "Output/results"
 dir.create(OUT_DIR, showWarnings = FALSE, recursive = TRUE)
 
 # Parallel computing saves time
@@ -62,7 +62,7 @@ print_table <- function(title, d) {
   print(as.data.frame(d), row.names = FALSE)
 }
 
-# Print a result and write it to Output/entwurf/
+# Print a result and write it to Output/results/
 report <- function(title, d, file) {
   readr::write_csv(d, file.path(OUT_DIR, file))
   print_table(title, d)
@@ -211,7 +211,7 @@ smd_table <- dplyr::bind_rows(Map(
   describe_participation, names(characteristics), characteristics
 ))
 report("Part 1: with and without participating relative", smd_table,
-       "teil1_smd.csv")
+       "part1_smd.csv")
 
 # 3b) Logistic regression: participates (yes/no) on seven characteristics
 PARTICIPATION <- c("age_per10", "patient_male", "duration_per5", "hy_T0",
@@ -222,7 +222,7 @@ participation <- impute(d1) |>
   pool_fits(n = nrow(d1), n_coef = length(PARTICIPATION) + 1) |>
   dplyr::transmute(term, OR = exp(est), lo = exp(lo), hi = exp(hi), p)
 report("Part 1: odds ratios for participation", participation,
-       "teil1_logit.csv")
+       "part1_logit.csv")
 
 
 # =========================================================
@@ -256,12 +256,12 @@ is_zbi <- main$skala == "ZBI"
 main$p_holm <- NA_real_
 main$p_holm[is_zbi] <- p.adjust(main$p[is_zbi], "holm")
 report("Part 2: odds ratios for a higher score (MAIN ANALYSIS)", main,
-       "teil2_haupt.csv")
+       "part2_main.csv")
 
 # 4b) Sensitivity analyses for the ZBI, numbered as in the plan (section 8)
 zbi <- baseline_data("ZBI")
-unclear <- read_manual("pruefliste.csv")$patient
-excluded_in_trial <- read_manual("korrekturen.csv") |>
+unclear <- read_manual("checklist.csv")$patient
+excluded_in_trial <- read_manual("corrections.csv") |>
   dplyr::filter(feld == "person", aktion == "sensitivitaet") |>
   dplyr::pull(patient)
 stopifnot(length(excluded_in_trial) == 12,
@@ -286,7 +286,7 @@ sensitivity_runs <- list(
 )
 sensitivity <- run_parallel(sensitivity_runs, \(run) run())
 report("Part 2: sensitivity analyses, ZBI", sensitivity,
-       "teil2_sensitivitaet.csv")
+       "part2_sensitivity.csv")
 
 # 4c) Checks of the model, complete pairs only, printed but not saved
 check_model <- function(d, predictors, title) {
@@ -361,7 +361,7 @@ cat("\nPart 3:", length(forms_per_pair), "pairs,", nrow(course), "forms,",
     sum(forms_per_pair == 2), "pairs with both forms; singular fit:",
     isSingular(m_course), "\n")
 report("Part 3: ZBI points per 10 points of UPDRS III / PDQ-39",
-       mixed_model_table(m_course), "teil3.csv")
+       mixed_model_table(m_course), "part3_course.csv")
 
 
 # =========================================================
@@ -384,7 +384,8 @@ check_group_effect <- function(s) {
                      boegen = nrow(d), differenz = est, lo, hi)
 }
 report("Part 4: difference in change (Intervention - Control)",
-       dplyr::bind_rows(lapply(SCALES, check_group_effect)), "teil4.csv")
+       dplyr::bind_rows(lapply(SCALES, check_group_effect)),
+       "part4_group_check.csv")
 
 
 # =========================================================
@@ -415,7 +416,7 @@ correlate_scale <- function(s) {
 }
 report("Addition A: Spearman, patient x relative",
        dplyr::bind_rows(lapply(SCALES, correlate_scale)),
-       "zusatz_korrelationen.csv")
+       "addition_a_correlations.csv")
 
 cat("\n### Addition A: overlap of the patient scales (Spearman, pairs)\n")
 pairs_only <- dplyr::filter(patients, participates == 1)
@@ -444,7 +445,7 @@ runs_b <- c(
 addition_b <- run_parallel(runs_b, \(run) run()) |>
   dplyr::select(-p)
 report("Addition B: NMSS and BDI-II of the patients", addition_b,
-       "zusatz_nmss_bdi.csv")
+       "addition_b_nmss_bdi.csv")
 check_model(zbi, PREDICTORS_B, "Addition B check")
 
 
